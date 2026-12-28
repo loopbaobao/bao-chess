@@ -1,0 +1,1279 @@
+/* ============================================================================
+ * BAO CHESS v0.1 — Playable Chess + Bao-Bot + Petty Telemetry + Stitch Loop Pipe
+ * Designed in Stitch Design. Zero external dependencies. Strict CSP-compliant.
+ * ============================================================================ */
+
+(function () {
+  "use strict";
+
+  /* 1. CONFIGURATION — Replace YOUR_USERNAME with your GitHub username! */
+  const CONFIG = {
+    version: "v0.1",
+    githubRepo: "loopbaobao/bao-chess",
+    storageKey: "bao_chess_telemetry_v1",
+    maxNoteLength: 500,
+    maxStoredFeedback: 40
+  };
+
+  /* 2. CHANGELOG (Stitch Loop appends a summary here & in CHANGELOG.md on every PR!) */
+  const CHANGELOG = [
+    {
+      version: "v0.1",
+      date: "Day 1",
+      signal: "Initial barebones launch",
+      summary: "Launched Bao Chess v0.1 with Bao the Overconfident Bot, legal chess rules, standard move log, no Undo button, petty telemetry, and 1-tap feedback piping into Stitch Loop."
+    }
+  ];
+
+  /* 3. BAO-BOT PERSONA DIALOGUE */
+  const BAO_LINES = {
+    intro: "Hi, I am Bao v0.1. I barely know chess and have no Undo button. Beat me and complain below so Stitch Loop upgrades me tonight.",
+    openingPawn: [
+      "Ah yes, the 'I watched one YouTube Short' opening.",
+      "Bold pawn move. Truly historic.",
+      "Opening strong, I see. Let's see how long that lasts."
+    ],
+    playerCapture: [
+      "Hey. I was using that.",
+      "That piece had a family.",
+      "Reported to HR.",
+      "Rude. Logging this aggressively."
+    ],
+    baoCapture: [
+      "Yoink.",
+      "Thank you for your generous donation.",
+      "I will take good care of that.",
+      "Wait, did you mean to leave that there?"
+    ],
+    playerCheck: [
+      "Whoa—personal space please.",
+      "Okay, no need to yell 'Check'.",
+      "Stitch Loop, write this down, they're being mean to my King."
+    ],
+    baoCheck: [
+      "Check. Please remain calm.",
+      "Excuse me, your King looks slightly nervous.",
+      "I am v0.1 and even I saw that check."
+    ],
+    promotion: [
+      "Wait, you get ANOTHER Queen?! That feels illegal.",
+      "Promoting a pawn on a v0.1 bot. Brave."
+    ],
+    stall: [
+      "Take your time, Magnus.",
+      "I am aging in real time here.",
+      "Still thinking? Should I make some tea?",
+      "Fun fact: I only have 12 lines of chess AI and you're sweating."
+    ],
+    quietMove: [
+      "Interesting choice. Not what I'd do, but I'm a dumpling.",
+      "Hmm. Calculating... (mostly guessing).",
+      "Solid move. Probably.",
+      "Okay, I see what you're trying to do. Maybe."
+    ],
+    rageQuit: "Rage-quitting? Noted. Logging that as 'user friction' for Stitch Loop.",
+    excusesWin: [
+      "My mouse slipped (I do not have hands).",
+      "Enjoy it now. Stitch Loop is reading this match and I'm getting an upgrade tonight.",
+      "I was running on v0.1 battery saver mode.",
+      "The sun was in my pixel eyes."
+    ],
+    excusesLoss: [
+      "Honestly, I'm just as surprised as you are.",
+      "Beat by a barebones v0.1 steamed bun. Tell Stitch Loop I'm too strong.",
+      "Should I add an Undo button next? Complain below."
+    ],
+    excusesDraw: [
+      "A draw against a v0.1 dumpling. We can call it a tie.",
+      "Neither of us won, which feels spiritually accurate for v0.1."
+    ],
+    excusesQuit: [
+      "Running away mid-game? Bold telemetry signal.",
+      "You closed the game, so legally I count this as a win for Bao."
+    ]
+  };
+
+  const PULSE_LABELS = {
+    fun: { label: "🔥 Fun", ghLabel: "pulse-fun" },
+    clunky: { label: "😵 Clunky UI", ghLabel: "clunky-ui" },
+    easy: { label: "🥱 Too easy", ghLabel: "too-easy" },
+    unfair: { label: "🤬 Unfair", ghLabel: "unfair" }
+  };
+
+  /* 4. SAFE SVG HELPERS (Zero raw HTML sinks — pure DOM SVG construction) */
+  const SVG_NS = "http://www.w3.org/2000/svg";
+
+  function svgEl(tag, attrs) {
+    const el = document.createElementNS(SVG_NS, tag);
+    Object.keys(attrs).forEach(function (k) {
+      el.setAttribute(k, String(attrs[k]));
+    });
+    return el;
+  }
+
+  function buildBaoSvg(mood) {
+    const svg = svgEl("svg", { viewBox: "0 0 112 112", class: "bao-svg", fill: "none" });
+    const flustered = mood === "flustered";
+    const smug = mood === "smug";
+
+    // Antenna
+    svg.appendChild(svgEl("line", {
+      x1: "56", y1: "25", x2: flustered ? "66" : "56", y2: "12",
+      stroke: "#2B2120", "stroke-width": "3", "stroke-linecap": "round"
+    }));
+    svg.appendChild(svgEl("circle", {
+      cx: flustered ? "67" : "56", cy: "10", r: "5",
+      fill: flustered ? "#FFD166" : "#FF8599", stroke: "#2B2120", "stroke-width": "2.5"
+    }));
+
+    // Steamed-bun body + bottom shading + pleats
+    svg.appendChild(svgEl("path", {
+      d: "M18 66C18 41 33.5 25 56 25C78.5 25 94 41 94 66C94 79.5 82.5 85 56 85C29.5 85 18 79.5 18 66Z",
+      fill: "#FFFFFF", stroke: "#2B2120", "stroke-width": "3"
+    }));
+    svg.appendChild(svgEl("path", {
+      d: "M23 72C29 79.5 41 82 56 82C71 82 83 79.5 89 72C86 78 74 83.5 56 83.5C38 83.5 26 78 23 72Z",
+      fill: "#F6EAD7"
+    }));
+    svg.appendChild(svgEl("path", { d: "M44 27.5C47.5 33 51.5 35.5 56 35.5C60.5 35.5 64.5 33 68 27.5", stroke: "#2B2120", "stroke-width": "2.5", "stroke-linecap": "round" }));
+    svg.appendChild(svgEl("path", { d: "M36 31C41 35 46 37 50 37", stroke: "#2B2120", "stroke-width": "2.2", "stroke-linecap": "round" }));
+    svg.appendChild(svgEl("path", { d: "M76 31C71 35 66 37 62 37", stroke: "#2B2120", "stroke-width": "2.2", "stroke-linecap": "round" }));
+
+    // Eyes & Mouth by mood
+    if (flustered) {
+      svg.appendChild(svgEl("path", { d: "M38 52L46 56L38 60", stroke: "#2B2120", "stroke-width": "2.8", "stroke-linecap": "round", "stroke-linejoin": "round" }));
+      svg.appendChild(svgEl("path", { d: "M74 52L66 56L74 60", stroke: "#2B2120", "stroke-width": "2.8", "stroke-linecap": "round", "stroke-linejoin": "round" }));
+      svg.appendChild(svgEl("ellipse", { cx: "34", cy: "64", rx: "7", ry: "4", fill: "#FF8599", opacity: "0.9" }));
+      svg.appendChild(svgEl("ellipse", { cx: "78", cy: "64", rx: "7", ry: "4", fill: "#FF8599", opacity: "0.9" }));
+      svg.appendChild(svgEl("path", { d: "M49 65C51 63 53 67 56 65C59 63 61 67 63 65", stroke: "#2B2120", "stroke-width": "2.4", "stroke-linecap": "round" }));
+      svg.appendChild(svgEl("path", { d: "M84 36C84 36 89 42 89 45.5C89 48.2 86.8 50 84 50C81.2 50 79 48.2 79 45.5C79 42 84 36 84 36Z", fill: "#B7CEB5", stroke: "#2B2120", "stroke-width": "2" }));
+    } else if (smug) {
+      svg.appendChild(svgEl("path", { d: "M37 56C39 52 46 52 48 56", stroke: "#2B2120", "stroke-width": "2.8", "stroke-linecap": "round" }));
+      svg.appendChild(svgEl("path", { d: "M64 56C66 52 73 52 75 56", stroke: "#2B2120", "stroke-width": "2.8", "stroke-linecap": "round" }));
+      svg.appendChild(svgEl("ellipse", { cx: "34.5", cy: "63", rx: "6", ry: "3.4", fill: "#FF8599", opacity: "0.75" }));
+      svg.appendChild(svgEl("ellipse", { cx: "77.5", cy: "63", rx: "6", ry: "3.4", fill: "#FF8599", opacity: "0.75" }));
+      svg.appendChild(svgEl("path", { d: "M50 63C53 67 59 67 62 62", stroke: "#2B2120", "stroke-width": "2.5", "stroke-linecap": "round" }));
+    } else {
+      svg.appendChild(svgEl("circle", { cx: "43", cy: "56", r: "3.8", fill: "#2B2120" }));
+      svg.appendChild(svgEl("circle", { cx: "69", cy: "56", r: "3.8", fill: "#2B2120" }));
+      svg.appendChild(svgEl("ellipse", { cx: "34.5", cy: "63", rx: "6", ry: "3.4", fill: "#FF8599", opacity: "0.72" }));
+      svg.appendChild(svgEl("ellipse", { cx: "77.5", cy: "63", rx: "6", ry: "3.4", fill: "#FF8599", opacity: "0.72" }));
+      svg.appendChild(svgEl("line", { x1: "51.5", y1: "63", x2: "60.5", y2: "63", stroke: "#2B2120", "stroke-width": "2.5", "stroke-linecap": "round" }));
+    }
+
+    // Mechanical base
+    svg.appendChild(svgEl("rect", { x: "31", y: "85", width: "50", height: "14", rx: "7", fill: "#B7CEB5", stroke: "#2B2120", "stroke-width": "3" }));
+    [42, 56, 70].forEach(function (cx) {
+      svg.appendChild(svgEl("circle", { cx: String(cx), cy: "92", r: "2", fill: "#2B2120" }));
+    });
+    return svg;
+  }
+
+  function buildPieceSvg(code) {
+    const isWhite = code[0] === "w";
+    const type = code[1];
+    const fill = isWhite ? "#FFFBF2" : "#2B2120";
+    const stroke = "#2B2120";
+    const detail = isWhite ? "#2B2120" : "#FFFBF2";
+    const svg = svgEl("svg", { viewBox: "0 0 45 42", class: "piece-svg" });
+
+    if (type === "p") {
+      svg.appendChild(svgEl("circle", { cx: "22.5", cy: "14", r: "4.5", fill: fill, stroke: stroke, "stroke-width": "2.2" }));
+      svg.appendChild(svgEl("path", { d: "M16 20.5C16 18.8 18.8 18 22.5 18C26.2 18 29 18.8 29 20.5L27 29.5H18L16 20.5Z", fill: fill, stroke: stroke, "stroke-width": "2.2", "stroke-linejoin": "round" }));
+      svg.appendChild(svgEl("rect", { x: "13", y: "30", width: "19", height: "4.5", rx: "2", fill: fill, stroke: stroke, "stroke-width": "2.2" }));
+    } else if (type === "r") {
+      svg.appendChild(svgEl("path", { d: "M13 11H17V14H20.5V11H24.5V14H28V11H32V17L29.5 19.5V29.5H15.5V19.5L13 17V11Z", fill: fill, stroke: stroke, "stroke-width": "2.2", "stroke-linejoin": "round" }));
+      svg.appendChild(svgEl("rect", { x: "12.5", y: "30", width: "20", height: "4.5", rx: "2", fill: fill, stroke: stroke, "stroke-width": "2.2" }));
+    } else if (type === "n") {
+      svg.appendChild(svgEl("path", { d: "M14 30L16 21C16 16.5 19 12 24.5 11.5L26 9L28.5 11.8C31 13.5 32 17 31 21.5L27.5 22L25.5 20.5L23 23.5C26 24.5 29 26.5 29.5 30H14Z", fill: fill, stroke: stroke, "stroke-width": "2.2", "stroke-linejoin": "round" }));
+      svg.appendChild(svgEl("circle", { cx: "24", cy: "15.5", r: "1.3", fill: detail }));
+      svg.appendChild(svgEl("rect", { x: "12.5", y: "30", width: "20", height: "4.5", rx: "2", fill: fill, stroke: stroke, "stroke-width": "2.2" }));
+    } else if (type === "b") {
+      svg.appendChild(svgEl("circle", { cx: "22.5", cy: "9.5", r: "2.3", fill: fill, stroke: stroke, "stroke-width": "2" }));
+      svg.appendChild(svgEl("path", { d: "M16 21.5C16 15.5 22.5 12 22.5 12C22.5 12 29 15.5 29 21.5C29 25.5 26.5 28 26.5 29.5H18.5C18.5 28 16 25.5 16 21.5Z", fill: fill, stroke: stroke, "stroke-width": "2.2", "stroke-linejoin": "round" }));
+      svg.appendChild(svgEl("line", { x1: "20", y1: "20", x2: "25", y2: "20", stroke: detail, "stroke-width": "2", "stroke-linecap": "round" }));
+      svg.appendChild(svgEl("line", { x1: "22.5", y1: "17.5", x2: "22.5", y2: "22.5", stroke: detail, "stroke-width": "2", "stroke-linecap": "round" }));
+      svg.appendChild(svgEl("rect", { x: "13", y: "30", width: "19", height: "4.5", rx: "2", fill: fill, stroke: stroke, "stroke-width": "2.2" }));
+    } else if (type === "q") {
+      [[12, 14, 2], [17, 11, 2], [22.5, 9.5, 2.2], [28, 11, 2], [33, 14, 2]].forEach(function (d) {
+        svg.appendChild(svgEl("circle", { cx: String(d[0]), cy: String(d[1]), r: String(d[2]), fill: fill, stroke: stroke, "stroke-width": "1.8" }));
+      });
+      svg.appendChild(svgEl("path", { d: "M13 16.5L16.5 29.5H28.5L32 16.5L27 21.5L22.5 13.5L18 21.5L13 16.5Z", fill: fill, stroke: stroke, "stroke-width": "2.2", "stroke-linejoin": "round" }));
+      svg.appendChild(svgEl("rect", { x: "12.5", y: "30", width: "20", height: "4.5", rx: "2", fill: fill, stroke: stroke, "stroke-width": "2.2" }));
+    } else if (type === "k") {
+      svg.appendChild(svgEl("line", { x1: "22.5", y1: "7.5", x2: "22.5", y2: "13.5", stroke: stroke, "stroke-width": "2.4", "stroke-linecap": "round" }));
+      svg.appendChild(svgEl("line", { x1: "19.5", y1: "10.5", x2: "25.5", y2: "10.5", stroke: stroke, "stroke-width": "2.4", "stroke-linecap": "round" }));
+      svg.appendChild(svgEl("path", { d: "M13.5 19C13.5 15.5 17 13.5 22.5 15.5C28 13.5 31.5 15.5 31.5 19C31.5 23 28 26.5 27.5 29.5H17.5C17 26.5 13.5 23 13.5 19Z", fill: fill, stroke: stroke, "stroke-width": "2.2", "stroke-linejoin": "round" }));
+      svg.appendChild(svgEl("rect", { x: "12.5", y: "30", width: "20", height: "4.5", rx: "2", fill: fill, stroke: stroke, "stroke-width": "2.2" }));
+    }
+    return svg;
+  }
+
+  /* 5. CLEAN CHESS ENGINE (Full legal moves, castling, en passant, promotion, check/mate) */
+  const FILES = ["a", "b", "c", "d", "e", "f", "g", "h"];
+  const PIECE_VAL = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
+
+  function initialBoard() {
+    return [
+      ["br", "bn", "bb", "bq", "bk", "bb", "bn", "br"],
+      ["bp", "bp", "bp", "bp", "bp", "bp", "bp", "bp"],
+      ["", "", "", "", "", "", "", ""],
+      ["", "", "", "", "", "", "", ""],
+      ["", "", "", "", "", "", "", ""],
+      ["", "", "", "", "", "", "", ""],
+      ["wp", "wp", "wp", "wp", "wp", "wp", "wp", "wp"],
+      ["wr", "wn", "wb", "wq", "wk", "wb", "wn", "wr"]
+    ];
+  }
+
+  function cloneBoard(b) {
+    return b.map(function (row) { return row.slice(); });
+  }
+
+  function inBounds(r, c) {
+    return r >= 0 && r < 8 && c >= 0 && c < 8;
+  }
+
+  function sqName(r, c) {
+    return FILES[c] + String(8 - r);
+  }
+
+  function findKing(board, color) {
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        if (board[r][c] === color + "k") return { r: r, c: c };
+      }
+    }
+    return null;
+  }
+
+  function isSquareAttacked(board, tr, tc, byColor) {
+    const pawnDir = byColor === "w" ? 1 : -1;
+    for (let dc = -1; dc <= 1; dc += 2) {
+      const pr = tr + pawnDir;
+      const pc = tc + dc;
+      if (inBounds(pr, pc) && board[pr][pc] === byColor + "p") return true;
+    }
+    const knightD = [[-2, -1], [-2, 1], [-1, -2], [-1, 2], [1, -2], [1, 2], [2, -1], [2, 1]];
+    for (let i = 0; i < knightD.length; i++) {
+      const nr = tr + knightD[i][0];
+      const nc = tc + knightD[i][1];
+      if (inBounds(nr, nc) && board[nr][nc] === byColor + "n") return true;
+    }
+    for (let dr = -1; dr <= 1; dr++) {
+      for (let dc = -1; dc <= 1; dc++) {
+        if (dr === 0 && dc === 0) continue;
+        const kr = tr + dr;
+        const kc = tc + dc;
+        if (inBounds(kr, kc) && board[kr][kc] === byColor + "k") return true;
+      }
+    }
+    const diag = [[-1, -1], [-1, 1], [1, -1], [1, 1]];
+    for (let i = 0; i < diag.length; i++) {
+      let r = tr + diag[i][0];
+      let c = tc + diag[i][1];
+      while (inBounds(r, c)) {
+        const p = board[r][c];
+        if (p) {
+          if (p === byColor + "b" || p === byColor + "q") return true;
+          break;
+        }
+        r += diag[i][0];
+        c += diag[i][1];
+      }
+    }
+    const ortho = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+    for (let i = 0; i < ortho.length; i++) {
+      let r = tr + ortho[i][0];
+      let c = tc + ortho[i][1];
+      while (inBounds(r, c)) {
+        const p = board[r][c];
+        if (p) {
+          if (p === byColor + "r" || p === byColor + "q") return true;
+          break;
+        }
+        r += ortho[i][0];
+        c += ortho[i][1];
+      }
+    }
+    return false;
+  }
+
+  function inCheck(board, color) {
+    const k = findKing(board, color);
+    if (!k) return false;
+    return isSquareAttacked(board, k.r, k.c, color === "w" ? "b" : "w");
+  }
+
+  function applyMoveToBoard(board, move) {
+    const nb = cloneBoard(board);
+    const piece = nb[move.fr][move.fc];
+    nb[move.fr][move.fc] = "";
+    if (move.enPassant) {
+      nb[move.fr][move.tc] = "";
+    }
+    if (move.castle === "K") {
+      nb[move.fr][5] = nb[move.fr][7];
+      nb[move.fr][7] = "";
+    } else if (move.castle === "Q") {
+      nb[move.fr][3] = nb[move.fr][0];
+      nb[move.fr][0] = "";
+    }
+    nb[move.tr][move.tc] = move.promo ? piece[0] + move.promo : piece;
+    return nb;
+  }
+
+  function generateLegalMoves(board, color, castling, epTarget) {
+    const moves = [];
+    const opp = color === "w" ? "b" : "w";
+
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        const p = board[r][c];
+        if (!p || p[0] !== color) continue;
+        const type = p[1];
+
+        if (type === "p") {
+          const dir = color === "w" ? -1 : 1;
+          const startR = color === "w" ? 6 : 1;
+          const promoR = color === "w" ? 0 : 7;
+          if (inBounds(r + dir, c) && !board[r + dir][c]) {
+            moves.push({ fr: r, fc: c, tr: r + dir, tc: c, promo: r + dir === promoR ? "q" : null });
+            if (r === startR && !board[r + dir * 2][c]) {
+              moves.push({ fr: r, fc: c, tr: r + dir * 2, tc: c, doublePush: true });
+            }
+          }
+          for (let dc = -1; dc <= 1; dc += 2) {
+            const nr = r + dir;
+            const nc = c + dc;
+            if (!inBounds(nr, nc)) continue;
+            if (board[nr][nc] && board[nr][nc][0] === opp) {
+              moves.push({ fr: r, fc: c, tr: nr, tc: nc, capture: board[nr][nc], promo: nr === promoR ? "q" : null });
+            } else if (epTarget && epTarget.r === nr && epTarget.c === nc) {
+              moves.push({ fr: r, fc: c, tr: nr, tc: nc, capture: opp + "p", enPassant: true });
+            }
+          }
+        } else if (type === "n") {
+          [[-2, -1], [-2, 1], [-1, -2], [-1, 2], [1, -2], [1, 2], [2, -1], [2, 1]].forEach(function (d) {
+            const nr = r + d[0];
+            const nc = c + d[1];
+            if (inBounds(nr, nc) && (!board[nr][nc] || board[nr][nc][0] === opp)) {
+              moves.push({ fr: r, fc: c, tr: nr, tc: nc, capture: board[nr][nc] || null });
+            }
+          });
+        } else if (type === "b" || type === "r" || type === "q") {
+          const dirs = type === "b"
+            ? [[-1, -1], [-1, 1], [1, -1], [1, 1]]
+            : type === "r"
+            ? [[-1, 0], [1, 0], [0, -1], [0, 1]]
+            : [[-1, -1], [-1, 1], [1, -1], [1, 1], [-1, 0], [1, 0], [0, -1], [0, 1]];
+          dirs.forEach(function (d) {
+            let nr = r + d[0];
+            let nc = c + d[1];
+            while (inBounds(nr, nc)) {
+              if (!board[nr][nc]) {
+                moves.push({ fr: r, fc: c, tr: nr, tc: nc });
+              } else {
+                if (board[nr][nc][0] === opp) moves.push({ fr: r, fc: c, tr: nr, tc: nc, capture: board[nr][nc] });
+                break;
+              }
+              nr += d[0];
+              nc += d[1];
+            }
+          });
+        } else if (type === "k") {
+          for (let dr = -1; dr <= 1; dr++) {
+            for (let dc = -1; dc <= 1; dc++) {
+              if (dr === 0 && dc === 0) continue;
+              const nr = r + dr;
+              const nc = c + dc;
+              if (inBounds(nr, nc) && (!board[nr][nc] || board[nr][nc][0] === opp)) {
+                moves.push({ fr: r, fc: c, tr: nr, tc: nc, capture: board[nr][nc] || null });
+              }
+            }
+          }
+          const homeR = color === "w" ? 7 : 0;
+          if (r === homeR && c === 4 && !isSquareAttacked(board, homeR, 4, opp)) {
+            if (castling[color + "K"] && !board[homeR][5] && !board[homeR][6] && board[homeR][7] === color + "r" &&
+                !isSquareAttacked(board, homeR, 5, opp) && !isSquareAttacked(board, homeR, 6, opp)) {
+              moves.push({ fr: homeR, fc: 4, tr: homeR, tc: 6, castle: "K" });
+            }
+            if (castling[color + "Q"] && !board[homeR][1] && !board[homeR][2] && !board[homeR][3] && board[homeR][0] === color + "r" &&
+                !isSquareAttacked(board, homeR, 3, opp) && !isSquareAttacked(board, homeR, 2, opp)) {
+              moves.push({ fr: homeR, fc: 4, tr: homeR, tc: 2, castle: "Q" });
+            }
+          }
+        }
+      }
+    }
+
+    return moves.filter(function (m) {
+      const next = applyMoveToBoard(board, m);
+      return !inCheck(next, color);
+    });
+  }
+
+  function isInsufficientMaterial(board) {
+    const pieces = [];
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        const p = board[r][c];
+        if (p && p[1] !== "k") pieces.push(p[1]);
+      }
+    }
+    if (pieces.length === 0) return true;
+    if (pieces.length === 1 && (pieces[0] === "n" || pieces[0] === "b")) return true;
+    return false;
+  }
+
+  function formatSan(board, move, nextBoard, nextOppMoves, oppColor) {
+    if (move.castle === "K") return "O-O";
+    if (move.castle === "Q") return "O-O-O";
+    const piece = board[move.fr][move.fc];
+    const type = piece[1];
+    let san = "";
+    if (type === "p") {
+      if (move.capture) san += FILES[move.fc] + "x";
+      san += sqName(move.tr, move.tc);
+      if (move.promo) san += "=Q";
+    } else {
+      san += type.toUpperCase();
+      if (move.capture) san += "x";
+      san += sqName(move.tr, move.tc);
+    }
+    if (inCheck(nextBoard, oppColor)) {
+      san += nextOppMoves.length === 0 ? "#" : "+";
+    }
+    return san;
+  }
+
+  function materialScore(board) {
+    let score = 0;
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        const p = board[r][c];
+        if (!p) continue;
+        score += (p[0] === "w" ? 1 : -1) * PIECE_VAL[p[1]];
+      }
+    }
+    return score;
+  }
+
+  /* Bao v0.1 AI — Playable, captures free stuff, occasionally overconfident */
+  function pickBaoMove(board, castling, epTarget) {
+    const legal = generateLegalMoves(board, "b", castling, epTarget);
+    if (!legal.length) return null;
+
+    let bestScore = -9999;
+    const scored = legal.map(function (m) {
+      const nb = applyMoveToBoard(board, m);
+      let s = (Math.random() - 0.5) * 1.4; // v0.1 playful human-like imperfection
+      if (m.capture) s += PIECE_VAL[m.capture[1]] * 4.5;
+      if (m.promo) s += 12;
+      if (m.castle) s += 1.6;
+      // Mild center preference
+      const centerDist = Math.abs(m.tr - 3.5) + Math.abs(m.tc - 3.5);
+      s += (4 - centerDist) * 0.25;
+      // Check bonus
+      if (inCheck(nb, "w")) {
+        const replies = generateLegalMoves(nb, "w", castling, null);
+        s += replies.length === 0 ? 500 : 1.4;
+      }
+      // Mild self-preservation (avoid hanging big pieces onto guarded squares)
+      const movedType = nb[m.tr][m.tc][1];
+      if (isSquareAttacked(nb, m.tr, m.tc, "w")) {
+        s -= PIECE_VAL[movedType] * 2.2;
+      }
+      if (s > bestScore) bestScore = s;
+      return { move: m, score: s };
+    });
+
+    // Pick among top moves so Bao doesn't play identically every game
+    const pool = scored.filter(function (x) { return x.score >= bestScore - 1.2; });
+    return randChoice(pool).move;
+  }
+
+  /* 6. STATE & PETTY TELEMETRY */
+  const game = {
+    board: initialBoard(),
+    turn: "w",
+    castling: { wK: true, wQ: true, bK: true, bQ: true },
+    epTarget: null,
+    selected: null,
+    legalFromSelected: [],
+    lastMove: null,
+    moveLog: [], // array of { num, white, black }
+    over: false,
+    outcome: null, // "win" | "loss" | "draw" | "ragequit"
+    baoMood: "deadpan",
+    playerPawnsLost: 0,
+    playerCaptures: 0,
+    moveTimes: [],
+    lastTurnTimestamp: Date.now(),
+    stallTimer: null,
+    botTimer: null,
+    selectedPulse: "fun"
+  };
+
+  /* TODO(security): Only non-sensitive public game stats & user feedback notes
+   * are saved in localStorage (zero auth tokens, credentials, or PII). */
+  const telemetry = {
+    gamesFinished: 0,
+    wins: 0,
+    rageQuits: 0,
+    dignity: 100,
+    feedbackQueue: [] // { id, pulse, note, outcome, moves, rageQuits, avgThinkSec, viewport, timestampIso }
+  };
+
+  function randChoice(arr) {
+    return arr[Math.floor(Math.random() * arr.length)];
+  }
+
+  function sanitizeNote(raw) {
+    if (typeof raw !== "string") return "";
+    return raw.replace(/[\u0000-\u001F\u007F]/g, " ").replace(/\s+/g, " ").trim().slice(0, CONFIG.maxNoteLength);
+  }
+
+  function isValidRepo(slug) {
+    return typeof slug === "string" && slug !== "YOUR_USERNAME/bao-chess" && /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(slug);
+  }
+
+  function saveTelemetry() {
+    try {
+      window.localStorage.setItem(CONFIG.storageKey, JSON.stringify({
+        gamesFinished: telemetry.gamesFinished,
+        wins: telemetry.wins,
+        rageQuits: telemetry.rageQuits,
+        dignity: telemetry.dignity,
+        feedbackQueue: telemetry.feedbackQueue.slice(0, CONFIG.maxStoredFeedback)
+      }));
+    } catch (_e) {}
+  }
+
+  function loadTelemetry() {
+    try {
+      const parsed = JSON.parse(window.localStorage.getItem(CONFIG.storageKey) || "null");
+      if (!parsed || typeof parsed !== "object") return;
+      if (Number.isFinite(parsed.gamesFinished)) telemetry.gamesFinished = Math.max(0, Math.floor(parsed.gamesFinished));
+      if (Number.isFinite(parsed.wins)) telemetry.wins = Math.max(0, Math.floor(parsed.wins));
+      if (Number.isFinite(parsed.rageQuits)) telemetry.rageQuits = Math.max(0, Math.floor(parsed.rageQuits));
+      if (Number.isFinite(parsed.dignity)) telemetry.dignity = Math.max(0, Math.min(100, Math.floor(parsed.dignity)));
+      if (Array.isArray(parsed.feedbackQueue)) {
+        parsed.feedbackQueue.slice(0, CONFIG.maxStoredFeedback).forEach(function (f) {
+          if (!f || typeof f !== "object") return;
+          const pulse = PULSE_LABELS[f.pulse] ? f.pulse : "fun";
+          telemetry.feedbackQueue.push({
+            id: "fb_" + Math.random().toString(36).slice(2, 7),
+            pulse: pulse,
+            note: sanitizeNote(f.note || ""),
+            outcome: typeof f.outcome === "string" ? f.outcome.slice(0, 20) : "mid-game",
+            moves: Number.isFinite(f.moves) ? Math.floor(f.moves) : 0,
+            rageQuits: Number.isFinite(f.rageQuits) ? Math.floor(f.rageQuits) : 0,
+            avgThinkSec: Number.isFinite(f.avgThinkSec) ? Number(f.avgThinkSec) : 0,
+            viewport: typeof f.viewport === "string" ? f.viewport.slice(0, 24) : "web",
+            timestampIso: typeof f.timestampIso === "string" ? f.timestampIso : new Date().toISOString()
+          });
+        });
+      }
+    } catch (_e) {}
+  }
+
+  /* 7. FEEDBACK -> STITCH LOOP PIPELINE */
+  function buildGitHubIssueUrl(entry) {
+    if (!isValidRepo(CONFIG.githubRepo)) return null;
+    const pulseInfo = PULSE_LABELS[entry.pulse] || PULSE_LABELS.fun;
+    const shortNote = entry.note ? entry.note.slice(0, 56) : pulseInfo.label + " after " + entry.outcome;
+    const title = "[Bao Chess " + CONFIG.version + " · " + pulseInfo.ghLabel + "] " + shortNote;
+    const body = [
+      "### Player Product Feedback for Stitch Loop",
+      "",
+      "- **Product Pulse:** " + pulseInfo.label,
+      "- **Player Note:** " + (entry.note ? entry.note : "_(No extra text — 1-tap pulse only)_"),
+      "",
+      "### Automatic Telemetry Snapshot",
+      "- **Version:** `" + CONFIG.version + "`",
+      "- **Match Outcome:** `" + entry.outcome + "`",
+      "- **Moves Played:** `" + entry.moves + "`",
+      "- **Avg Player Think Time:** `" + entry.avgThinkSec + "s`",
+      "- **Session Rage-Quits:** `" + entry.rageQuits + "`",
+      "- **Viewport:** `" + entry.viewport + "`",
+      "- **Logged At:** `" + entry.timestampIso + "`",
+      "",
+      "_Use this friction signal + telemetry to propose the next product improvement PR for Bao Chess and append an entry to `CHANGELOG.md`._"
+    ].join("\n");
+    const labels = "loop-feedback," + pulseInfo.ghLabel;
+    return "https://github.com/" + CONFIG.githubRepo + "/issues/new?labels=" + encodeURIComponent(labels) + "&title=" + encodeURIComponent(title) + "&body=" + encodeURIComponent(body);
+  }
+
+  function buildLoopBatchMarkdown() {
+    const winRate = telemetry.gamesFinished > 0 ? Math.round((telemetry.wins / telemetry.gamesFinished) * 100) + "%" : "N/A";
+    const lines = [
+      "# Bao Chess " + CONFIG.version + " — Player Feedback & Telemetry Report for Stitch Loop",
+      "",
+      "## Session Product Signals",
+      "- Games finished: " + telemetry.gamesFinished,
+      "- Player win rate: " + winRate,
+      "- Rage-quits: " + telemetry.rageQuits,
+      "- Bao dignity: " + telemetry.dignity + "%",
+      "",
+      "## Logged Player Pulses & Friction Notes"
+    ];
+    if (!telemetry.feedbackQueue.length) {
+      lines.push("_(No player feedback logged yet.)_");
+    } else {
+      telemetry.feedbackQueue.forEach(function (f, i) {
+        const p = (PULSE_LABELS[f.pulse] || PULSE_LABELS.fun).label;
+        lines.push((i + 1) + ". **" + p + "** (`" + f.outcome + "`, " + f.moves + " moves, " + f.avgThinkSec + "s/move, `" + f.viewport + "`): " + (f.note || "(1-tap pulse only)"));
+      });
+    }
+    return lines.join("\n");
+  }
+
+  /* 8. UI RENDERING (Safe DOM only) */
+  let toastTimeout = null;
+  function showToast(msg) {
+    const el = document.getElementById("toast");
+    el.textContent = msg;
+    el.classList.remove("is-hidden");
+    if (toastTimeout) window.clearTimeout(toastTimeout);
+    toastTimeout = window.setTimeout(function () { el.classList.add("is-hidden"); }, 3000);
+  }
+
+  function setBaoSpeech(text, mood) {
+    game.baoMood = mood || "deadpan";
+    document.getElementById("bao-speech").textContent = "\"" + text + "\"";
+    const slot = document.getElementById("bao-avatar-slot");
+    slot.replaceChildren(buildBaoSvg(game.baoMood));
+  }
+
+  function renderTelemetry() {
+    document.getElementById("stat-finished").textContent = "Games finished: " + telemetry.gamesFinished;
+    document.getElementById("stat-ragequits").textContent = "Rage-quits: " + telemetry.rageQuits;
+    const wr = telemetry.gamesFinished > 0 ? Math.round((telemetry.wins / telemetry.gamesFinished) * 100) + "%" : "—";
+    document.getElementById("stat-winrate").textContent = "Win rate: " + wr;
+    document.getElementById("stat-dignity").textContent = "Bao dignity: " + telemetry.dignity + "%";
+    document.getElementById("feedback-badge").textContent = String(telemetry.feedbackQueue.length);
+  }
+
+  function renderMoveLog() {
+    const body = document.getElementById("move-log-body");
+    body.replaceChildren();
+    document.getElementById("turn-counter").textContent = "Turn " + Math.max(1, game.moveLog.length);
+    const mat = materialScore(game.board);
+    document.getElementById("material-pill").textContent = (mat > 0 ? "+" : "") + mat.toFixed(1);
+
+    if (!game.moveLog.length) {
+      const p = document.createElement("p");
+      p.className = "move-log-empty";
+      p.textContent = "Make the first move. Bao is already judging your opening.";
+      body.appendChild(p);
+      return;
+    }
+
+    game.moveLog.forEach(function (row, idx) {
+      const div = document.createElement("div");
+      div.className = idx % 2 === 0 ? "move-row move-row-alt" : "move-row";
+
+      const num = document.createElement("span");
+      num.className = "move-num";
+      num.textContent = row.num + ".";
+
+      const wCell = document.createElement("span");
+      const isLatestWhite = idx === game.moveLog.length - 1 && !row.black;
+      if (isLatestWhite) {
+        const badge = document.createElement("span");
+        badge.className = "move-latest";
+        badge.textContent = row.white;
+        wCell.appendChild(badge);
+      } else {
+        wCell.textContent = row.white;
+      }
+
+      const bCell = document.createElement("span");
+      const isLatestBlack = idx === game.moveLog.length - 1 && Boolean(row.black);
+      if (isLatestBlack) {
+        const badge = document.createElement("span");
+        badge.className = "move-latest";
+        badge.textContent = row.black;
+        bCell.appendChild(badge);
+      } else {
+        bCell.textContent = row.black || "";
+      }
+
+      div.appendChild(num);
+      div.appendChild(wCell);
+      div.appendChild(bCell);
+      body.appendChild(div);
+    });
+    body.scrollTop = body.scrollHeight;
+  }
+
+  function renderBoard() {
+    const boardEl = document.getElementById("chessboard");
+    boardEl.replaceChildren();
+
+    const whiteInCheck = inCheck(game.board, "w");
+    const blackInCheck = inCheck(game.board, "b");
+    const legalTargets = new Map();
+    game.legalFromSelected.forEach(function (m) {
+      legalTargets.set(m.tr + "," + m.tc, m);
+    });
+
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        const isLight = (r + c) % 2 === 0;
+        const classes = ["sq", isLight ? "sq-light" : "sq-dark"];
+
+        if (game.lastMove && ((game.lastMove.fr === r && game.lastMove.fc === c) || (game.lastMove.tr === r && game.lastMove.tc === c))) {
+          classes.push("sq-last");
+        }
+        if (game.selected && game.selected.r === r && game.selected.c === c) {
+          classes.push("sq-selected");
+        }
+        const piece = game.board[r][c];
+        if ((piece === "wk" && whiteInCheck) || (piece === "bk" && blackInCheck)) {
+          classes.push("sq-check");
+        }
+
+        btn.className = classes.join(" ");
+        btn.setAttribute("data-r", String(r));
+        btn.setAttribute("data-c", String(c));
+        btn.setAttribute("aria-label", sqName(r, c) + (piece ? " " + piece : " empty"));
+
+        if (c === 0) {
+          const rankSpan = document.createElement("span");
+          rankSpan.className = "sq-coord-rank";
+          rankSpan.textContent = String(8 - r);
+          btn.appendChild(rankSpan);
+        }
+        if (r === 7) {
+          const fileSpan = document.createElement("span");
+          fileSpan.className = "sq-coord-file";
+          fileSpan.textContent = FILES[c];
+          btn.appendChild(fileSpan);
+        }
+
+        if (piece) {
+          btn.appendChild(buildPieceSvg(piece));
+        }
+
+        const legalMove = legalTargets.get(r + "," + c);
+        if (legalMove) {
+          const indicator = document.createElement("span");
+          indicator.className = piece || legalMove.enPassant ? "legal-ring" : "legal-dot";
+          btn.appendChild(indicator);
+        }
+
+        boardEl.appendChild(btn);
+      }
+    }
+
+    const turnPill = document.getElementById("turn-status-pill");
+    const baoPill = document.getElementById("bao-status-pill");
+    if (game.over) {
+      turnPill.className = "status-pill status-neutral";
+      turnPill.textContent = "Match ended";
+      baoPill.className = "status-pill status-neutral";
+      baoPill.textContent = "logging signals";
+    } else if (game.turn === "w") {
+      turnPill.className = whiteInCheck ? "status-pill status-danger" : "status-pill status-active";
+      turnPill.textContent = whiteInCheck ? "Check!" : "Your turn";
+      baoPill.className = "status-pill status-neutral";
+      baoPill.textContent = "watching";
+    } else {
+      turnPill.className = "status-pill status-neutral";
+      turnPill.textContent = "Waiting";
+      baoPill.className = "status-pill status-active";
+      baoPill.textContent = "thinking...";
+    }
+  }
+
+  /* 9. TURN EXECUTION & GAME LIFECYCLE */
+  function clearStallTimer() {
+    if (game.stallTimer) {
+      window.clearTimeout(game.stallTimer);
+      game.stallTimer = null;
+    }
+  }
+
+  function armStallTimer() {
+    clearStallTimer();
+    if (game.over || game.turn !== "w") return;
+    game.stallTimer = window.setTimeout(function () {
+      if (!game.over && game.turn === "w") {
+        setBaoSpeech(randChoice(BAO_LINES.stall), "deadpan");
+      }
+    }, 8500);
+  }
+
+  function updateCastlingRights(piece, move) {
+    if (piece === "wk") { game.castling.wK = false; game.castling.wQ = false; }
+    if (piece === "bk") { game.castling.bK = false; game.castling.bQ = false; }
+    if (move.fr === 7 && move.fc === 0) game.castling.wQ = false;
+    if (move.fr === 7 && move.fc === 7) game.castling.wK = false;
+    if (move.fr === 0 && move.fc === 0) game.castling.bQ = false;
+    if (move.fr === 0 && move.fc === 7) game.castling.bK = false;
+    if (move.tr === 7 && move.tc === 0) game.castling.wQ = false;
+    if (move.tr === 7 && move.tc === 7) game.castling.wK = false;
+    if (move.tr === 0 && move.tc === 0) game.castling.bQ = false;
+    if (move.tr === 0 && move.tc === 7) game.castling.bK = false;
+  }
+
+  function executeMove(move, color) {
+    const prevBoard = game.board;
+    const movedPiece = prevBoard[move.fr][move.fc];
+    const nextBoard = applyMoveToBoard(prevBoard, move);
+    updateCastlingRights(movedPiece, move);
+    const nextEp = move.doublePush ? { r: (move.fr + move.tr) / 2, c: move.fc } : null;
+    const opp = color === "w" ? "b" : "w";
+    const oppMoves = generateLegalMoves(nextBoard, opp, game.castling, nextEp);
+    const san = formatSan(prevBoard, move, nextBoard, oppMoves, opp);
+
+    game.board = nextBoard;
+    game.epTarget = nextEp;
+    game.lastMove = move;
+    game.selected = null;
+    game.legalFromSelected = [];
+
+    if (color === "w") {
+      const thinkSec = Math.max(0.2, (Date.now() - game.lastTurnTimestamp) / 1000);
+      game.moveTimes.push(thinkSec);
+      if (move.capture) game.playerCaptures += 1;
+      game.moveLog.push({ num: game.moveLog.length + 1, white: san, black: "" });
+    } else {
+      if (move.capture && move.capture[1] === "p") game.playerPawnsLost += 1;
+      if (game.moveLog.length) game.moveLog[game.moveLog.length - 1].black = san;
+    }
+
+    // Check game end
+    if (oppMoves.length === 0) {
+      clearStallTimer();
+      game.over = true;
+      if (inCheck(nextBoard, opp)) {
+        endMatch(color === "w" ? "win" : "loss");
+      } else {
+        endMatch("draw");
+      }
+      renderMoveLog();
+      renderBoard();
+      return;
+    }
+
+    if (isInsufficientMaterial(nextBoard)) {
+      clearStallTimer();
+      game.over = true;
+      endMatch("draw");
+      renderMoveLog();
+      renderBoard();
+      return;
+    }
+
+    // Pick deadpan Bao reaction
+    if (color === "w") {
+      if (move.promo) setBaoSpeech(randChoice(BAO_LINES.promotion), "flustered");
+      else if (inCheck(nextBoard, "b")) setBaoSpeech(randChoice(BAO_LINES.playerCheck), "flustered");
+      else if (move.capture) {
+        telemetry.dignity = Math.max(5, telemetry.dignity - 4);
+        setBaoSpeech(randChoice(BAO_LINES.playerCapture), "flustered");
+      } else if (game.moveLog.length === 1 && movedPiece === "wp") {
+        setBaoSpeech(randChoice(BAO_LINES.openingPawn), "deadpan");
+      } else if (Math.random() < 0.45) {
+        setBaoSpeech(randChoice(BAO_LINES.quietMove), "deadpan");
+      }
+      game.turn = "b";
+      clearStallTimer();
+      renderMoveLog();
+      renderBoard();
+      renderTelemetry();
+      saveTelemetry();
+      scheduleBaoTurn();
+    } else {
+      if (inCheck(nextBoard, "w")) setBaoSpeech(randChoice(BAO_LINES.baoCheck), "smug");
+      else if (move.capture) {
+        telemetry.dignity = Math.min(100, telemetry.dignity + 3);
+        setBaoSpeech(randChoice(BAO_LINES.baoCapture), "smug");
+      }
+      game.turn = "w";
+      game.lastTurnTimestamp = Date.now();
+      renderMoveLog();
+      renderBoard();
+      renderTelemetry();
+      saveTelemetry();
+      armStallTimer();
+    }
+  }
+
+  function scheduleBaoTurn() {
+    if (game.botTimer) window.clearTimeout(game.botTimer);
+    game.botTimer = window.setTimeout(function () {
+      if (game.over || game.turn !== "b") return;
+      const move = pickBaoMove(game.board, game.castling, game.epTarget);
+      if (move) executeMove(move, "b");
+    }, 450 + Math.floor(Math.random() * 250));
+  }
+
+  function computeAvgThinkSec() {
+    if (!game.moveTimes.length) return 0;
+    const sum = game.moveTimes.reduce(function (acc, v) { return acc + v; }, 0);
+    return Number((sum / game.moveTimes.length).toFixed(1));
+  }
+
+  function diagnosePlaystyle(outcome) {
+    if (outcome === "ragequit") return "Tactical Escape Artist";
+    if (game.playerPawnsLost >= 3) return "Certified Pawn Donator";
+    const avg = computeAvgThinkSec();
+    if (outcome === "win" && game.moveLog.length <= 15) return "Speedrun Menace";
+    if (avg > 7) return "Suspiciously Cautious";
+    if (game.playerCaptures >= 5) return "Relentless Piece Collector";
+    return outcome === "win" ? "Certified Bot Conqueror" : "Chaotic Improviser";
+  }
+
+  function endMatch(outcome) {
+    game.over = true;
+    game.outcome = outcome;
+    clearStallTimer();
+    if (game.botTimer) window.clearTimeout(game.botTimer);
+
+    if (outcome === "ragequit") {
+      telemetry.rageQuits += 1;
+      telemetry.dignity = Math.min(100, telemetry.dignity + 8);
+      setBaoSpeech(BAO_LINES.rageQuit, "smug");
+    } else {
+      telemetry.gamesFinished += 1;
+      if (outcome === "win") {
+        telemetry.wins += 1;
+        telemetry.dignity = Math.max(4, telemetry.dignity - 18);
+        setBaoSpeech("Enjoy it now. Stitch Loop is reading this match and I'm getting an upgrade tonight.", "flustered");
+      } else if (outcome === "loss") {
+        telemetry.dignity = Math.min(100, telemetry.dignity + 15);
+        setBaoSpeech("Beat by a barebones v0.1 dumpling. Tell Stitch Loop I am too powerful.", "smug");
+      } else {
+        setBaoSpeech("A draw against a v0.1 steamed bun. Honestly fair.", "deadpan");
+      }
+    }
+
+    renderTelemetry();
+    saveTelemetry();
+    openRoastModal(outcome);
+  }
+
+  function startNewGame() {
+    clearStallTimer();
+    if (game.botTimer) window.clearTimeout(game.botTimer);
+    game.board = initialBoard();
+    game.turn = "w";
+    game.castling = { wK: true, wQ: true, bK: true, bQ: true };
+    game.epTarget = null;
+    game.selected = null;
+    game.legalFromSelected = [];
+    game.lastMove = null;
+    game.moveLog = [];
+    game.over = false;
+    game.outcome = null;
+    game.playerPawnsLost = 0;
+    game.playerCaptures = 0;
+    game.moveTimes = [];
+    game.lastTurnTimestamp = Date.now();
+    closeRoastModal();
+    setBaoSpeech(BAO_LINES.intro, "deadpan");
+    renderMoveLog();
+    renderBoard();
+    armStallTimer();
+  }
+
+  /* 10. MODALS: POST-GAME ROAST + 1-TAP PULSE + CUSTOM FEEDBACK + CHANGELOG */
+  function openRoastModal(mode) {
+    const titleEl = document.getElementById("roast-modal-title");
+    const diagEl = document.getElementById("roast-diagnosis");
+    const quoteEl = document.getElementById("roast-quote");
+    const baoSlot = document.getElementById("roast-bao-slot");
+    const rematchBtn = document.getElementById("btn-play-rematch");
+
+    if (mode === "mid-game") {
+      titleEl.textContent = "Help Stitch Loop Upgrade Bao";
+      diagEl.textContent = "Live Beta Tester · " + CONFIG.version;
+      quoteEl.textContent = "\"Tell Stitch Loop what feels clunky, confusing, or missing right now.\"";
+      baoSlot.replaceChildren(buildBaoSvg("deadpan"));
+      rematchBtn.textContent = "Back to Board";
+    } else if (mode === "win") {
+      titleEl.textContent = "You Beat Bao " + CONFIG.version + "!";
+      diagEl.textContent = diagnosePlaystyle("win");
+      quoteEl.textContent = "\"" + randChoice(BAO_LINES.excusesWin) + "\"";
+      baoSlot.replaceChildren(buildBaoSvg("flustered"));
+      rematchBtn.textContent = "Play Rematch";
+    } else if (mode === "loss") {
+      titleEl.textContent = "Bao " + CONFIG.version + " Beat You!";
+      diagEl.textContent = diagnosePlaystyle("loss");
+      quoteEl.textContent = "\"" + randChoice(BAO_LINES.excusesLoss) + "\"";
+      baoSlot.replaceChildren(buildBaoSvg("smug"));
+      rematchBtn.textContent = "Play Rematch";
+    } else if (mode === "draw") {
+      titleEl.textContent = "Draw vs. Bao " + CONFIG.version;
+      diagEl.textContent = diagnosePlaystyle("draw");
+      quoteEl.textContent = "\"" + randChoice(BAO_LINES.excusesDraw) + "\"";
+      baoSlot.replaceChildren(buildBaoSvg("deadpan"));
+      rematchBtn.textContent = "Play Rematch";
+    } else {
+      titleEl.textContent = "Rage-Quit Detected!";
+      diagEl.textContent = diagnosePlaystyle("ragequit");
+      quoteEl.textContent = "\"" + randChoice(BAO_LINES.excusesQuit) + "\"";
+      baoSlot.replaceChildren(buildBaoSvg("smug"));
+      rematchBtn.textContent = "Play Rematch";
+    }
+
+    document.getElementById("feedback-note").value = "";
+    document.getElementById("feedback-sent-bar").classList.add("is-hidden");
+    document.getElementById("roast-modal-backdrop").classList.remove("is-hidden");
+  }
+
+  function closeRoastModal() {
+    document.getElementById("roast-modal-backdrop").classList.add("is-hidden");
+  }
+
+  function renderInfoModal(defaultTab) {
+    const chList = document.getElementById("changelog-list");
+    chList.replaceChildren();
+    CHANGELOG.forEach(function (c) {
+      const card = document.createElement("div");
+      card.className = "entry-card";
+      const head = document.createElement("div");
+      head.className = "entry-head";
+      const tag = document.createElement("span");
+      tag.className = "entry-tag";
+      tag.textContent = c.version + " · " + c.signal;
+      const meta = document.createElement("span");
+      meta.className = "entry-meta";
+      meta.textContent = c.date;
+      const body = document.createElement("p");
+      body.className = "entry-body";
+      body.textContent = c.summary;
+      head.appendChild(tag);
+      head.appendChild(meta);
+      card.appendChild(head);
+      card.appendChild(body);
+      chList.appendChild(card);
+    });
+
+    const qList = document.getElementById("feedback-queue-list");
+    qList.replaceChildren();
+    if (!telemetry.feedbackQueue.length) {
+      const empty = document.createElement("p");
+      empty.className = "move-log-empty";
+      empty.textContent = "No player feedback logged yet. Finish a game or click '+ Add Feedback' to record signals for Stitch Loop.";
+      qList.appendChild(empty);
+    } else {
+      telemetry.feedbackQueue.forEach(function (f) {
+        const card = document.createElement("div");
+        card.className = "entry-card";
+        const head = document.createElement("div");
+        head.className = "entry-head";
+        const tag = document.createElement("span");
+        tag.className = "entry-tag";
+        tag.textContent = (PULSE_LABELS[f.pulse] || PULSE_LABELS.fun).label;
+        const meta = document.createElement("span");
+        meta.className = "entry-meta";
+        meta.textContent = f.outcome + " · " + f.moves + " moves";
+        const body = document.createElement("p");
+        body.className = "entry-body";
+        body.textContent = f.note || "(1-tap product pulse logged with automatic telemetry)";
+        head.appendChild(tag);
+        head.appendChild(meta);
+        card.appendChild(head);
+        card.appendChild(body);
+        qList.appendChild(card);
+      });
+    }
+
+    const chLink = document.getElementById("gh-changelog-link");
+    const issLink = document.getElementById("gh-issues-link");
+    if (isValidRepo(CONFIG.githubRepo)) {
+      chLink.setAttribute("href", "https://github.com/" + CONFIG.githubRepo + "/blob/main/CHANGELOG.md");
+      chLink.classList.remove("is-hidden");
+      issLink.setAttribute("href", "https://github.com/" + CONFIG.githubRepo + "/issues?q=is%3Aissue+label%3Aloop-feedback");
+      issLink.classList.remove("is-hidden");
+    } else {
+      chLink.classList.add("is-hidden");
+      issLink.classList.add("is-hidden");
+    }
+
+    switchInfoTab(defaultTab || "changelog");
+    document.getElementById("info-modal-backdrop").classList.remove("is-hidden");
+  }
+
+  function switchInfoTab(tab) {
+    const tC = document.getElementById("tab-changelog");
+    const tQ = document.getElementById("tab-loop-queue");
+    const pC = document.getElementById("panel-changelog");
+    const pQ = document.getElementById("panel-loop-queue");
+    const showLog = tab === "changelog";
+    tC.classList.toggle("is-active", showLog);
+    tQ.classList.toggle("is-active", !showLog);
+    tC.setAttribute("aria-selected", showLog ? "true" : "false");
+    tQ.setAttribute("aria-selected", !showLog ? "true" : "false");
+    pC.classList.toggle("is-hidden", !showLog);
+    pQ.classList.toggle("is-hidden", showLog);
+  }
+
+  function handleFeedbackSubmit(e) {
+    e.preventDefault();
+    const note = sanitizeNote(document.getElementById("feedback-note").value);
+    const entry = {
+      id: "fb_" + Math.random().toString(36).slice(2, 7),
+      pulse: PULSE_LABELS[game.selectedPulse] ? game.selectedPulse : "fun",
+      note: note,
+      outcome: game.outcome || "mid-game",
+      moves: game.moveLog.length,
+      rageQuits: telemetry.rageQuits,
+      avgThinkSec: computeAvgThinkSec(),
+      viewport: window.innerWidth + "x" + window.innerHeight,
+      timestampIso: new Date().toISOString()
+    };
+    telemetry.feedbackQueue.unshift(entry);
+    if (telemetry.feedbackQueue.length > CONFIG.maxStoredFeedback) telemetry.feedbackQueue.pop();
+    saveTelemetry();
+    renderTelemetry();
+
+    const sentBar = document.getElementById("feedback-sent-bar");
+    const sentMsg = document.getElementById("feedback-sent-msg");
+    const ghLink = document.getElementById("feedback-gh-link");
+    const issueUrl = buildGitHubIssueUrl(entry);
+
+    if (issueUrl) {
+      sentMsg.textContent = "Logged for Stitch Loop! Click to post directly to GitHub:";
+      ghLink.setAttribute("href", issueUrl);
+      ghLink.classList.remove("is-hidden");
+    } else {
+      sentMsg.textContent = "Logged in Loop Feedback Queue! (Set CONFIG.githubRepo in app.js for 1-click GitHub Issues.)";
+      ghLink.classList.add("is-hidden");
+    }
+    sentBar.classList.remove("is-hidden");
+    document.getElementById("feedback-note").value = "";
+    showToast("💌 Feedback + telemetry logged for Stitch Loop!");
+  }
+
+  function copyShareCard() {
+    const title = document.getElementById("roast-modal-title").textContent;
+    const diag = document.getElementById("roast-diagnosis").textContent;
+    const quote = document.getElementById("roast-quote").textContent;
+    const text = [
+      "🥟 Bao Chess " + CONFIG.version + " (Evolved by Stitch Loop)",
+      title + " · " + game.moveLog.length + " moves",
+      "Diagnosis: " + diag,
+      "Bao says: " + quote,
+      "Bao dignity: " + telemetry.dignity + "%"
+    ].join("\n");
+
+    const label = document.getElementById("copy-share-label");
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+      navigator.clipboard.writeText(text).then(
+        function () {
+          label.textContent = "Copied Share Card!";
+          window.setTimeout(function () { label.textContent = "Copy Share Card"; }, 1800);
+        },
+        function () { showToast("Could not access clipboard in this view."); }
+      );
+    } else {
+      showToast("Clipboard unavailable in this browser.");
+    }
+  }
+
+  /* 11. EVENT WIRING */
+  function handleSquareClick(e) {
+    const sq = e.target.closest(".sq");
+    if (!sq || game.over || game.turn !== "w") return;
+    const r = Number(sq.getAttribute("data-r"));
+    const c = Number(sq.getAttribute("data-c"));
+
+    // If clicking a legal target square, execute move!
+    const chosen = game.legalFromSelected.find(function (m) { return m.tr === r && m.tc === c; });
+    if (chosen) {
+      executeMove(chosen, "w");
+      return;
+    }
+
+    // Otherwise select own piece
+    const piece = game.board[r][c];
+    if (piece && piece[0] === "w") {
+      const allWhite = generateLegalMoves(game.board, "w", game.castling, game.epTarget);
+      game.selected = { r: r, c: c };
+      game.legalFromSelected = allWhite.filter(function (m) { return m.fr === r && m.fc === c; });
+      renderBoard();
+    } else {
+      game.selected = null;
+      game.legalFromSelected = [];
+      renderBoard();
+    }
+  }
+
+  function wireEvents() {
+    document.getElementById("chessboard").addEventListener("click", handleSquareClick);
+    document.getElementById("btn-new-game").addEventListener("click", startNewGame);
+    document.getElementById("btn-rage-quit").addEventListener("click", function () {
+      if (game.moveLog.length === 0) {
+        setBaoSpeech("You haven't even moved yet and you're already resetting?", "smug");
+        showToast("Make at least 1 move to unlock a certified Rage-Quit.");
+        return;
+      }
+      endMatch("ragequit");
+    });
+
+    document.getElementById("btn-changelog").addEventListener("click", function () { renderInfoModal("changelog"); });
+    document.getElementById("btn-feedback-nav").addEventListener("click", function () { renderInfoModal("queue"); });
+    document.getElementById("btn-open-feedback-side").addEventListener("click", function () { openRoastModal("mid-game"); });
+
+    document.getElementById("btn-close-roast").addEventListener("click", closeRoastModal);
+    document.getElementById("btn-play-rematch").addEventListener("click", function () {
+      if (game.over) startNewGame();
+      else closeRoastModal();
+    });
+    document.getElementById("btn-copy-share").addEventListener("click", copyShareCard);
+    document.getElementById("feedback-form").addEventListener("submit", handleFeedbackSubmit);
+
+    const pulseBtns = document.querySelectorAll(".pulse-pill");
+    pulseBtns.forEach(function (pill) {
+      pill.addEventListener("click", function () {
+        const val = pill.getAttribute("data-pulse");
+        if (!PULSE_LABELS[val]) return;
+        game.selectedPulse = val;
+        pulseBtns.forEach(function (p) {
+          const active = p === pill;
+          p.classList.toggle("is-selected", active);
+          p.classList.toggle("toy-pill", active);
+          p.setAttribute("aria-pressed", active ? "true" : "false");
+        });
+      });
+    });
+
+    document.getElementById("btn-close-info").addEventListener("click", function () {
+      document.getElementById("info-modal-backdrop").classList.add("is-hidden");
+    });
+    document.getElementById("tab-changelog").addEventListener("click", function () { switchInfoTab("changelog"); });
+    document.getElementById("tab-loop-queue").addEventListener("click", function () { switchInfoTab("queue"); });
+    document.getElementById("btn-quick-feedback").addEventListener("click", function () {
+      document.getElementById("info-modal-backdrop").classList.add("is-hidden");
+      openRoastModal("mid-game");
+    });
+    document.getElementById("btn-copy-loop-report").addEventListener("click", function () {
+      const md = buildLoopBatchMarkdown();
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+        navigator.clipboard.writeText(md).then(
+          function () { showToast("📋 Copied Feedback + Telemetry report for Stitch Loop!"); },
+          function () { showToast("Could not access clipboard."); }
+        );
+      } else {
+        showToast("Clipboard unavailable in this browser.");
+      }
+    });
+  }
+
+  /* 12. BOOT */
+  loadTelemetry();
+  wireEvents();
+  setBaoSpeech(BAO_LINES.intro, "deadpan");
+  renderMoveLog();
+  renderBoard();
+  renderTelemetry();
+  armStallTimer();
+})();

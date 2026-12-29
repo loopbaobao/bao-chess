@@ -4,7 +4,17 @@ Watch **Bao the Overconfident Bot** evolve from a barebones `v0.1` into a genuin
 
 ---
 
-## `v0.1` — Day 1: Barebones Launch *(Current)*
+## `v0.2` — Undo, Intentional Resign & Safe Match Controls *(Current)*
+- **Triggered by:** Player friction signals (`clunky-ui` — misclick recovery, single-click accidental resets, and lack of a clean resign option).
+- **What's new:**
+  - Added a full-turn **Undo** button in the Move Log footer that cancels pending Bao moves and restores the board, castling rights, en passant state, and move log to your previous turn.
+  - Added a dedicated **Resign** button separate from **Rage-Quit**, logging intentional concessions as finished games (`Games finished`) instead of rage-quits with dedicated Bao dialogue.
+  - Added inline two-click confirmations (4-second auto-disarm, outside-click disarm, and screen-reader announcements) to **New Game** (during active matches), **Resign**, and **Rage-Quit**.
+  - Added **Abandoned** mid-game reset tracking to Petty Telemetry and Stitch Loop feedback snapshots.
+
+---
+
+## `v0.1` — Day 1: Barebones Launch
 - **Designed with:** Stitch Design (`DESIGN.md` warm steamed-bun cream palette, espresso borders, tactile toy buttons, custom Bao-Bot & Staunton SVG pieces).
 - **What's live:**
   - Full playable legal chess rules against **Bao v0.1** (castling, en passant, promotion, check/checkmate/stalemate) with standard algebraic Move Log (`1. e4 e5`).

@@ -1,5 +1,5 @@
 /* ============================================================================
- * BAO CHESS v0.3 — Stitch Design System Stylesheet
+ * BAO CHESS v0.4 — Stitch Design System Stylesheet
  * Tokens extracted verbatim from Stitch Design project (DESIGN.md)
  * ============================================================================ */
 
@@ -491,6 +491,48 @@ body {
   pointer-events: none;
 }
 
+.sq-promo {
+  box-shadow: inset 0 0 0 2.5px var(--outline);
+}
+
+.legal-dot-promo {
+  width: 32%;
+  height: 32%;
+  border-radius: 50%;
+  background: var(--butter-yellow);
+  border: 2px solid var(--outline);
+  pointer-events: none;
+}
+
+.legal-ring-promo {
+  position: absolute;
+  inset: 4px;
+  border-radius: 50%;
+  border: 3px solid var(--butter-yellow);
+  box-shadow: 0 0 0 1.5px var(--outline);
+  pointer-events: none;
+}
+
+.promo-cue {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 3px;
+  border-radius: 9999px;
+  background: var(--butter-yellow);
+  border: 1.5px solid var(--outline);
+  font-family: var(--font-head);
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1;
+  color: var(--on-surface);
+  display: inline-grid;
+  place-items: center;
+  pointer-events: none;
+}
+
 .piece-svg {
   width: 82%;
   height: 82%;
@@ -972,6 +1014,69 @@ body {
   text-decoration: underline;
 }
 
+/* Pawn Promotion Picker Modal */
+.modal-card-promo {
+  max-width: 440px;
+}
+
+.promo-header {
+  padding-right: 36px;
+}
+
+.promo-sub {
+  font-size: 13px;
+  color: var(--on-surface-variant);
+  margin-top: 4px;
+}
+
+.promo-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+}
+
+.promo-option {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 12px 8px;
+  border-radius: 16px;
+  background: var(--card-white);
+  border: 2px solid var(--outline);
+  color: var(--on-surface);
+  cursor: pointer;
+}
+
+.promo-option:hover {
+  background: var(--butter-yellow);
+}
+
+.promo-option:focus-visible {
+  outline: 3px solid var(--coral-blush);
+  outline-offset: 2px;
+}
+
+.promo-piece-wrap {
+  width: 46px;
+  height: 46px;
+  display: grid;
+  place-items: center;
+}
+
+.promo-piece-wrap .piece-svg {
+  width: 100%;
+  height: 100%;
+}
+
+.promo-label {
+  font-family: var(--font-head);
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
 /* Responsive */
 @media (max-width: 820px) {
   .board-layout {
@@ -992,6 +1097,9 @@ body {
     display: none;
   }
   .pulse-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .promo-grid {
     grid-template-columns: repeat(2, 1fr);
   }
   .modal-card {

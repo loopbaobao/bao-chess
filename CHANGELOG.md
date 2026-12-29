@@ -4,13 +4,23 @@ Watch **Bao the Overconfident Bot** evolve from a barebones `v0.1` into a genuin
 
 ---
 
-## `v0.2` — Undo, Intentional Resign & Safe Match Controls *(Current)*
+## `v0.3` — Undo, Intentional Resign & Safe Match Controls *(Current)*
 - **Triggered by:** Player friction signals (`clunky-ui` — misclick recovery, single-click accidental resets, and lack of a clean resign option).
 - **What's new:**
-  - Added a full-turn **Undo** button in the Move Log footer that cancels pending Bao moves and restores the board, castling rights, en passant state, and move log to your previous turn.
+  - Added a full-turn **Undo** button in the Move Log footer that cancels pending Bao moves and restores the board, castling rights, en passant state, move log, and match counters to your previous turn.
   - Added a dedicated **Resign** button separate from **Rage-Quit**, logging intentional concessions as finished games (`Games finished`) instead of rage-quits with dedicated Bao dialogue.
   - Added inline two-click confirmations (4-second auto-disarm, outside-click disarm, and screen-reader announcements) to **New Game** (during active matches), **Resign**, and **Rage-Quit**.
   - Added **Abandoned** mid-game reset tracking to Petty Telemetry and Stitch Loop feedback snapshots.
+
+---
+
+## `v0.2` — Dialogue Engine, Speech Pacing & Scored Diagnosis
+- **Triggered by:** Player session telemetry & dialogue simulation showing repeated in-match commentary, static rematch/end-match banners, fast bot replies overwriting player commentary, and `Certified Pawn Donator` dominating post-game titles.
+- **What's new:**
+  - **Shuffle-bag dialogue engine & expanded Bao voice:** Expanded all commentary, excuse, end-match banner, and rematch pools to 8–12 deadpan lines each, using per-category shuffle bags with zero back-to-back repeats.
+  - **Outcome- and streak-aware rematches:** First-game intro plays once; rematches now react to whether you won, lost, drew, rage-quit, or started a streak, with separate end-match banners that never duplicate the roast card quote.
+  - **Speech pacing arbitrator:** Priority-ranked commentary with a 1,200ms hold window prevents fast bot captures and checks from clobbering big player reactions, and lowers quiet-move chatter with a turn cooldown.
+  - **Scored playstyle diagnosis:** Replaced the single-threshold `if` chain with a priority-scored selector across 11 archetypes (tracking checks, castling, promotions, captures, speed, and pawn attrition) with repeat-title penalties.
 
 ---
 

@@ -8,7 +8,7 @@
 
   /* 1. CONFIGURATION — Replace YOUR_USERNAME with your GitHub username! */
   const CONFIG = {
-    version: "v0.1",
+    version: "v0.2",
     githubRepo: "loopbaobao/bao-chess",
     storageKey: "bao_chess_telemetry_v1",
     maxNoteLength: 500,
@@ -17,6 +17,12 @@
 
   /* 2. CHANGELOG (Stitch Loop appends a summary here & in CHANGELOG.md on every PR!) */
   const CHANGELOG = [
+    {
+      version: "v0.2",
+      date: "Upgrade",
+      signal: "Pawn promotion picker & underpromotion support",
+      summary: "Added an accessible pawn promotion piece picker (Queen, Rook, Bishop, Knight), accurate SAN notation (=Q/=R/=B/=N), visual promotion target cues on the board, and piece-scaled Bao promotion scoring."
+    },
     {
       version: "v0.1",
       date: "Day 1",
@@ -58,6 +64,10 @@
     promotion: [
       "Wait, you get ANOTHER Queen?! That feels illegal.",
       "Promoting a pawn on a v0.1 bot. Brave."
+    ],
+    underpromotion: [
+      "Underpromoting to a {piece}? Showing off against a dumpling.",
+      "A {piece} instead of a Queen? Bold flex. Logging this."
     ],
     stall: [
       "Take your time, Magnus.",
@@ -212,6 +222,8 @@
   /* 5. CLEAN CHESS ENGINE (Full legal moves, castling, en passant, promotion, check/mate) */
   const FILES = ["a", "b", "c", "d", "e", "f", "g", "h"];
   const PIECE_VAL = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
+  const PROMO_PIECES = ["q", "r", "b", "n"];
+  const PROMO_LABELS = { q: "Queen", r: "Rook", b: "Bishop", n: "Knight" };
 
   function initialBoard() {
     return [
@@ -338,7 +350,13 @@
           const startR = color === "w" ? 6 : 1;
           const promoR = color === "w" ? 0 : 7;
           if (inBounds(r + dir, c) && !board[r + dir][c]) {
-            moves.push({ fr: r, fc: c, tr: r + dir, tc: c, promo: r + dir === promoR ? "q" : null });
+            if (r + dir === promoR) {
+              PROMO_PIECES.forEach(function (promo) {
+                moves.push({ fr: r, fc: c, tr: r + dir, tc: c, promo: promo });
+              });
+            } else {
+              moves.push({ fr: r, fc: c, tr: r + dir, tc: c, promo: null });
+            }
             if (r === startR && !board[r + dir * 2][c]) {
               moves.push({ fr: r, fc: c, tr: r + dir * 2, tc: c, doublePush: true });
             }
@@ -348,7 +366,13 @@
             const nc = c + dc;
             if (!inBounds(nr, nc)) continue;
             if (board[nr][nc] && board[nr][nc][0] === opp) {
-              moves.push({ fr: r, fc: c, tr: nr, tc: nc, capture: board[nr][nc], promo: nr === promoR ? "q" : null });
+              if (nr === promoR) {
+                PROMO_PIECES.forEach(function (promo) {
+                  moves.push({ fr: r, fc: c, tr: nr, tc: nc, capture: board[nr][nc], promo: promo });
+                });
+              } else {
+                moves.push({ fr: r, fc: c, tr: nr, tc: nc, capture: board[nr][nc], promo: null });
+              }
             } else if (epTarget && epTarget.r === nr && epTarget.c === nc) {
               moves.push({ fr: r, fc: c, tr: nr, tc: nc, capture: opp + "p", enPassant: true });
             }
@@ -435,7 +459,7 @@
     if (type === "p") {
       if (move.capture) san += FILES[move.fc] + "x";
       san += sqName(move.tr, move.tc);
-      if (move.promo) san += "=Q";
+      if (move.promo) san += "=" + move.promo.toUpperCase();
     } else {
       san += type.toUpperCase();
       if (move.capture) san += "x";
@@ -469,7 +493,7 @@
       const nb = applyMoveToBoard(board, m);
       let s = (Math.random() - 0.5) * 1.4; // v0.1 playful human-like imperfection
       if (m.capture) s += PIECE_VAL[m.capture[1]] * 4.5;
-      if (m.promo) s += 12;
+      if (m.promo) s += PIECE_VAL[m.promo] * 3;
       if (m.castle) s += 1.6;
       // Mild center preference
       const centerDist = Math.abs(m.tr - 3.5) + Math.abs(m.tc - 3.5);
@@ -512,6 +536,8 @@
     lastTurnTimestamp: Date.now(),
     stallTimer: null,
     botTimer: null,
+    pendingPromotion: null,
+    promoReturnFocus: null,
     selectedPulse: "fun"
   };
 
@@ -737,10 +763,19 @@
           classes.push("sq-check");
         }
 
+        const legalMove = legalTargets.get(r + "," + c);
+        if (legalMove && legalMove.promo) {
+          classes.push("sq-promo");
+        }
+
         btn.className = classes.join(" ");
         btn.setAttribute("data-r", String(r));
         btn.setAttribute("data-c", String(c));
-        btn.setAttribute("aria-label", sqName(r, c) + (piece ? " " + piece : " empty"));
+        let ariaLabel = sqName(r, c) + (piece ? " " + piece : " empty");
+        if (legalMove && legalMove.promo) {
+          ariaLabel += piece ? ", capture and promote pawn" : ", promote pawn";
+        }
+        btn.setAttribute("aria-label", ariaLabel);
 
         if (c === 0) {
           const rankSpan = document.createElement("span");
@@ -759,11 +794,21 @@
           btn.appendChild(buildPieceSvg(piece));
         }
 
-        const legalMove = legalTargets.get(r + "," + c);
         if (legalMove) {
           const indicator = document.createElement("span");
-          indicator.className = piece || legalMove.enPassant ? "legal-ring" : "legal-dot";
-          btn.appendChild(indicator);
+          const isCaptureTarget = Boolean(piece || legalMove.enPassant);
+          if (legalMove.promo) {
+            indicator.className = isCaptureTarget ? "legal-ring-promo" : "legal-dot-promo";
+            btn.appendChild(indicator);
+            const cue = document.createElement("span");
+            cue.className = "promo-cue";
+            cue.setAttribute("aria-hidden", "true");
+            cue.textContent = "↑";
+            btn.appendChild(cue);
+          } else {
+            indicator.className = isCaptureTarget ? "legal-ring" : "legal-dot";
+            btn.appendChild(indicator);
+          }
         }
 
         boardEl.appendChild(btn);
@@ -872,7 +917,14 @@
 
     // Pick deadpan Bao reaction
     if (color === "w") {
-      if (move.promo) setBaoSpeech(randChoice(BAO_LINES.promotion), "flustered");
+      if (move.promo) {
+        if (move.promo === "q") {
+          setBaoSpeech(randChoice(BAO_LINES.promotion), "flustered");
+        } else {
+          const promoName = PROMO_LABELS[move.promo] || "piece";
+          setBaoSpeech(randChoice(BAO_LINES.underpromotion).replace("{piece}", promoName), "flustered");
+        }
+      }
       else if (inCheck(nextBoard, "b")) setBaoSpeech(randChoice(BAO_LINES.playerCheck), "flustered");
       else if (move.capture) {
         telemetry.dignity = Math.max(5, telemetry.dignity - 4);
@@ -931,6 +983,7 @@
   }
 
   function endMatch(outcome) {
+    closePromotionPicker(false);
     game.over = true;
     game.outcome = outcome;
     clearStallTimer();
@@ -960,6 +1013,7 @@
   }
 
   function startNewGame() {
+    closePromotionPicker(false);
     clearStallTimer();
     if (game.botTimer) window.clearTimeout(game.botTimer);
     game.board = initialBoard();
@@ -1030,6 +1084,83 @@
 
   function closeRoastModal() {
     document.getElementById("roast-modal-backdrop").classList.add("is-hidden");
+  }
+
+  function openPromotionPicker(moves, triggerEl) {
+    game.pendingPromotion = moves;
+    game.promoReturnFocus = triggerEl || document.activeElement;
+    clearStallTimer();
+
+    const firstMove = moves[0];
+    const targetSq = sqName(firstMove.tr, firstMove.tc);
+    const subEl = document.getElementById("promo-modal-sub");
+    subEl.textContent = firstMove.capture
+      ? "Capture on " + targetSq + " — choose your promoted piece."
+      : "Pawn reached " + targetSq + " — choose your promoted piece.";
+
+    const container = document.getElementById("promo-options");
+    container.replaceChildren();
+
+    let firstBtn = null;
+    PROMO_PIECES.forEach(function (code) {
+      const matchingMove = moves.find(function (m) { return m.promo === code; });
+      if (!matchingMove) return;
+
+      const label = PROMO_LABELS[code];
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "promo-option toy-btn";
+      btn.setAttribute("data-promo", code);
+      btn.setAttribute("aria-label", "Promote to " + label);
+
+      const pieceWrap = document.createElement("span");
+      pieceWrap.className = "promo-piece-wrap";
+      pieceWrap.setAttribute("aria-hidden", "true");
+      const svg = buildPieceSvg("w" + code);
+      svg.setAttribute("aria-hidden", "true");
+      pieceWrap.appendChild(svg);
+
+      const labelSpan = document.createElement("span");
+      labelSpan.className = "promo-label";
+      labelSpan.textContent = label;
+
+      btn.appendChild(pieceWrap);
+      btn.appendChild(labelSpan);
+      btn.addEventListener("click", function () {
+        commitPromotion(code);
+      });
+
+      if (!firstBtn) firstBtn = btn;
+      container.appendChild(btn);
+    });
+
+    document.getElementById("promo-modal-backdrop").classList.remove("is-hidden");
+    if (firstBtn) firstBtn.focus();
+  }
+
+  function closePromotionPicker(shouldRearmStall) {
+    const wasOpen = Boolean(game.pendingPromotion);
+    const returnFocus = game.promoReturnFocus;
+    game.pendingPromotion = null;
+    game.promoReturnFocus = null;
+    const backdrop = document.getElementById("promo-modal-backdrop");
+    if (backdrop) backdrop.classList.add("is-hidden");
+
+    if (wasOpen && shouldRearmStall) {
+      armStallTimer();
+      if (returnFocus && typeof returnFocus.focus === "function" && document.contains(returnFocus)) {
+        returnFocus.focus();
+      }
+    }
+  }
+
+  function commitPromotion(promoCode) {
+    if (!game.pendingPromotion) return;
+    const chosen = game.pendingPromotion.find(function (m) { return m.promo === promoCode; });
+    closePromotionPicker(false);
+    if (chosen) {
+      executeMove(chosen, "w");
+    }
   }
 
   function renderInfoModal(defaultTab) {
@@ -1182,14 +1313,18 @@
   /* 11. EVENT WIRING */
   function handleSquareClick(e) {
     const sq = e.target.closest(".sq");
-    if (!sq || game.over || game.turn !== "w") return;
+    if (!sq || game.over || game.turn !== "w" || game.pendingPromotion) return;
     const r = Number(sq.getAttribute("data-r"));
     const c = Number(sq.getAttribute("data-c"));
 
-    // If clicking a legal target square, execute move!
-    const chosen = game.legalFromSelected.find(function (m) { return m.tr === r && m.tc === c; });
-    if (chosen) {
-      executeMove(chosen, "w");
+    // If clicking a legal target square, open promotion picker or execute move!
+    const matching = game.legalFromSelected.filter(function (m) { return m.tr === r && m.tc === c; });
+    if (matching.length > 0) {
+      if (matching.some(function (m) { return Boolean(m.promo); })) {
+        openPromotionPicker(matching, sq);
+      } else {
+        executeMove(matching[0], "w");
+      }
       return;
     }
 
@@ -1248,6 +1383,24 @@
 
     document.getElementById("btn-close-info").addEventListener("click", function () {
       document.getElementById("info-modal-backdrop").classList.add("is-hidden");
+    });
+
+    document.getElementById("btn-cancel-promo").addEventListener("click", function () {
+      closePromotionPicker(true);
+    });
+    document.getElementById("btn-close-promo").addEventListener("click", function () {
+      closePromotionPicker(true);
+    });
+    document.getElementById("promo-modal-backdrop").addEventListener("click", function (e) {
+      if (e.target === e.currentTarget) {
+        closePromotionPicker(true);
+      }
+    });
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape" && game.pendingPromotion) {
+        e.preventDefault();
+        closePromotionPicker(true);
+      }
     });
     document.getElementById("tab-changelog").addEventListener("click", function () { switchInfoTab("changelog"); });
     document.getElementById("tab-loop-queue").addEventListener("click", function () { switchInfoTab("queue"); });

@@ -11,7 +11,7 @@
   -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'none';">
   <meta name="referrer" content="no-referrer">
-  <title>Bao Chess v0.1 — Evolved by Stitch Loop</title>
+  <title>Bao Chess v0.2 — Evolved by Stitch Loop</title>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -33,7 +33,7 @@
           </svg>
         </div>
         <h1 class="brand-title">Bao Chess</h1>
-        <span class="version-pill" role="status">v0.1 · Evolved by Stitch Loop</span>
+        <span class="version-pill" role="status">v0.2 · Evolved by Stitch Loop</span>
       </div>
 
       <nav class="header-nav" aria-label="Primary actions">
@@ -233,6 +233,24 @@
           </a>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- Pawn Promotion Piece Picker Modal -->
+  <div id="promo-modal-backdrop" class="modal-backdrop is-hidden" role="dialog" aria-modal="true" aria-labelledby="promo-modal-title" aria-describedby="promo-modal-sub">
+    <div class="modal-card modal-card-promo toy-modal">
+      <button id="btn-close-promo" type="button" class="modal-close toy-pill" aria-label="Cancel promotion">✕</button>
+
+      <header class="promo-header">
+        <h2 id="promo-modal-title" class="modal-title-left">Choose Promotion Piece</h2>
+        <p id="promo-modal-sub" class="promo-sub">Pick which piece to promote your pawn into.</p>
+      </header>
+
+      <div id="promo-options" class="promo-grid" role="group" aria-label="Promotion piece choices"></div>
+
+      <footer class="modal-footer">
+        <button id="btn-cancel-promo" type="button" class="btn-secondary toy-btn">Cancel</button>
+      </footer>
     </div>
   </div>
 

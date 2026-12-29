@@ -4,7 +4,17 @@ Watch **Bao the Overconfident Bot** evolve from a barebones `v0.1` into a genuin
 
 ---
 
-## `v0.3` — Accessible Pawn Promotion Piece Picker *(Current)*
+## `v0.4` — Undo, Intentional Resign & Safe Match Controls *(Current)*
+- **Triggered by:** Player friction signals (`clunky-ui` — misclick recovery, single-click accidental resets, and lack of a clean resign option).
+- **What's new:**
+  - Added a full-turn **Undo** button in the Move Log footer that cancels pending Bao moves and restores the board, castling rights, en passant state, move log, and match counters to your previous turn.
+  - Added a dedicated **Resign** button separate from **Rage-Quit**, logging intentional concessions as finished games (`Games finished`) instead of rage-quits with dedicated Bao dialogue.
+  - Added inline two-click confirmations (4-second auto-disarm, outside-click disarm, and screen-reader announcements) to **New Game** (during active matches), **Resign**, and **Rage-Quit**.
+  - Added **Abandoned** mid-game reset tracking to Petty Telemetry and Stitch Loop feedback snapshots.
+
+---
+
+## `v0.3` — Accessible Pawn Promotion Piece Picker
 - **Triggered by:** Player promotion UX gap (pawns auto-promoted to Queen without a piece choice or promotion square cue).
 - **What's upgraded:**
   - Added an accessible, CSP-safe pawn promotion picker modal letting players choose **Queen**, **Rook**, **Bishop**, or **Knight** on quiet pushes and captures, with **Cancel**, backdrop click, and **Escape** dismissal.

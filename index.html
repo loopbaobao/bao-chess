@@ -11,7 +11,7 @@
   -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'none';">
   <meta name="referrer" content="no-referrer">
-  <title>Bao Chess v0.3 — Evolved by Stitch Loop</title>
+  <title>Bao Chess v0.4 — Evolved by Stitch Loop</title>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -33,7 +33,7 @@
           </svg>
         </div>
         <h1 class="brand-title">Bao Chess</h1>
-        <span class="version-pill" role="status">v0.3 · Evolved by Stitch Loop</span>
+        <span class="version-pill" role="status">v0.4 · Evolved by Stitch Loop</span>
       </div>
 
       <nav class="header-nav" aria-label="Primary actions">
@@ -42,12 +42,15 @@
           <span>Give Feedback</span>
           <span id="feedback-badge" class="inline-badge">0</span>
         </button>
-        <button id="btn-new-game" type="button" class="btn-secondary toy-btn">New Game</button>
+        <button id="btn-new-game" type="button" class="btn-secondary toy-btn">
+          <span id="btn-new-game-label">New Game</span>
+        </button>
       </nav>
     </header>
 
-    <!-- Non-blocking Toast -->
+    <!-- Non-blocking Toast & Confirmation Status Region -->
     <div id="toast" class="toast is-hidden" role="status" aria-live="polite"></div>
+    <div id="confirm-live-region" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
 
     <!-- Main Gameplay Workspace -->
     <main class="main-workspace">
@@ -58,7 +61,7 @@
         <div class="speech-bubble toy-card">
           <div class="speech-tail" aria-hidden="true"></div>
           <p id="bao-speech" class="speech-text">
-            "Hi, I am Bao v0.3. I barely know chess and have no Undo button. Beat me and complain below so Stitch Loop upgrades me tonight."
+            "Hi, I am Bao v0.4. Stitch Loop gave you an Undo button, a clean Resign option, and click guards. Still think you can beat me?"
           </p>
         </div>
       </section>
@@ -101,14 +104,22 @@
             </div>
 
             <footer class="card-foot">
-              <span class="foot-note">No Undo button in v0.3</span>
+              <button id="btn-undo" type="button" class="btn-secondary btn-compact toy-btn" disabled>
+                <span aria-hidden="true">↩</span>
+                <span>Undo</span>
+              </button>
               <span id="material-pill" class="mono-muted">0.0</span>
             </footer>
           </article>
 
-          <button id="btn-rage-quit" type="button" class="btn-secondary btn-full toy-btn">
+          <button id="btn-resign" type="button" class="btn-secondary btn-full toy-btn" disabled>
             <span aria-hidden="true">🏳️</span>
-            <span>Reset / Rage-Quit</span>
+            <span id="btn-resign-label">Resign</span>
+          </button>
+
+          <button id="btn-rage-quit" type="button" class="btn-secondary btn-full toy-btn" disabled>
+            <span aria-hidden="true">💥</span>
+            <span id="btn-rage-quit-label">Rage-Quit</span>
           </button>
 
           <button id="btn-open-feedback-side" type="button" class="btn-soft btn-full toy-btn">
@@ -128,6 +139,7 @@
       <div class="telemetry-pills">
         <span id="stat-finished" class="stat-pill">Games finished: 0</span>
         <span id="stat-ragequits" class="stat-pill">Rage-quits: 0</span>
+        <span id="stat-abandoned" class="stat-pill">Abandoned: 0</span>
         <span id="stat-winrate" class="stat-pill">Win rate: —</span>
         <span id="stat-dignity" class="stat-pill stat-pill-blush">Bao dignity: 100%</span>
       </div>
@@ -142,7 +154,7 @@
       <!-- 1. Roast Summary Header -->
       <header class="roast-header">
         <div id="roast-bao-slot" class="roast-bao-slot" aria-hidden="true"></div>
-        <h2 id="roast-modal-title" class="modal-title">You Beat Bao v0.3!</h2>
+        <h2 id="roast-modal-title" class="modal-title">You Beat Bao v0.4!</h2>
         <span id="roast-diagnosis" class="diagnosis-pill">Certified Pawn Donator</span>
         <p id="roast-quote" class="roast-quote">"My mouse slipped (I do not have hands)."</p>
 
@@ -155,7 +167,7 @@
       <!-- 2. 1-Tap Product Pulse Section -->
       <section class="pulse-box" aria-label="1-Tap Product Pulse">
         <p class="pulse-title">
-          How did v0.3 feel?
+          How did v0.4 feel?
           <span class="pulse-sub">(Feeds directly into Stitch Loop)</span>
         </p>
 

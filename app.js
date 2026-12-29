@@ -1,5 +1,5 @@
 /* ============================================================================
- * BAO CHESS v0.3 — Playable Chess + Bao-Bot + Petty Telemetry + Stitch Loop Pipe
+ * BAO CHESS v0.4 — Playable Chess + Bao-Bot + Petty Telemetry + Stitch Loop Pipe
  * Designed in Stitch Design. Zero external dependencies. Strict CSP-compliant.
  * ============================================================================ */
 
@@ -8,7 +8,7 @@
 
   /* 1. CONFIGURATION — Replace YOUR_USERNAME with your GitHub username! */
   const CONFIG = {
-    version: "v0.3",
+    version: "v0.4",
     githubRepo: "loopbaobao/bao-chess",
     storageKey: "bao_chess_telemetry_v1",
     maxNoteLength: 500,
@@ -17,6 +17,12 @@
 
   /* 2. CHANGELOG (Stitch Loop appends a summary here & in CHANGELOG.md on every PR!) */
   const CHANGELOG = [
+    {
+      version: "v0.4",
+      date: "Upgrade 3",
+      signal: "clunky-ui · Misclick recovery & safe match controls",
+      summary: "Added a full-turn Undo button, a dedicated Resign outcome separate from Rage-Quit, inline two-click confirmations for active match resets and exits, and abandoned-game telemetry."
+    },
     {
       version: "v0.3",
       date: "Upgrade 2",
@@ -39,7 +45,7 @@
 
   /* 3. BAO-BOT PERSONA DIALOGUE */
   const BAO_LINES = {
-    intro: "Hi, I am Bao " + CONFIG.version + ". I barely know chess and have no Undo button. Beat me and complain below so Stitch Loop upgrades me tonight.",
+    intro: "Hi, I am Bao " + CONFIG.version + ". Stitch Loop gave you an Undo button, a clean Resign option, and click guards. Still think you can beat me?",
     openingPawn: [
       "Ah yes, the 'I watched one YouTube Short' opening.",
       "Bold pawn move. Truly historic.",
@@ -71,7 +77,7 @@
       "Free material. My favorite food group.",
       "Consider that piece relocated.",
       "I didn't even need a grandmaster module for that one.",
-      "Mine now. No Undo button, remember?",
+      "Mine now. Go ahead and hit Undo if you must.",
       "Respectfully, I am keeping this.",
       "Finders keepers is technically a chess rule."
     ],
@@ -106,6 +112,16 @@
       "Congratulations on your new Queen. I am pretending not to see it.",
       "Two Queens? That feels like overkill against a dumpling.",
       "A promotion. Truly kicking a steamed bun while it's down."
+    ],
+    undo: [
+      "Take-back granted. I saw that misclick and I am choosing mercy.",
+      "Rewinding the timeline. Pretending I did not see that move.",
+      "Undo accepted. Stitch Loop made me be polite about this.",
+      "Time travel approved. Please try a slightly less tragic move.",
+      "Move erased. My memory is wiping it out of courtesy.",
+      "Fair enough. Everyone deserves a second chance against a dumpling.",
+      "Turn rolled back. I will act surprised by your new move.",
+      "Undo logged. Good thing Stitch Loop finally installed that button."
     ],
     underpromotion: [
       "Underpromoting to a {piece}? Showing off against a dumpling.",
@@ -147,8 +163,8 @@
     ],
     excusesLoss: [
       "Honestly, I'm just as surprised as you are.",
-      "Beat by a barebones " + CONFIG.version + " steamed bun. Tell Stitch Loop I'm too strong.",
-      "Should I add an Undo button next? Complain below.",
+      "Beat by a " + CONFIG.version + " steamed bun. Tell Stitch Loop I'm too strong.",
+      "Even with an Undo button, you still lost to a steamed bun.",
       "Not to brag, but I barely even know what en passant is.",
       "A decisive victory for dumpling-based computing.",
       "I would offer a handshake, but again, no hands.",
@@ -165,12 +181,22 @@
       "Half a point each. I'll put mine on the fridge.",
       "A draw. Tell Stitch Loop we need a tiebreaker update."
     ],
+    excusesResign: [
+      "Respectable concession. I'll frame this in my steamer basket.",
+      "You resigned cleanly instead of flipping the board. Stitch Loop appreciates the clean telemetry.",
+      "A dignified resignation against a " + CONFIG.version + " dumpling. I accept your tribute.",
+      "Tipping your King with grace. Much classier than a rage-quit.",
+      "Clean resignation logged. My dignity just rose responsibly.",
+      "You knew when to fold. A rare skill in dumpling chess.",
+      "Polite concession accepted. I'd shake hands, but still no hands.",
+      "Resigning on your own terms. Honestly, grandmaster energy."
+    ],
     excusesQuit: [
       "Running away mid-game? Bold telemetry signal.",
       "You closed the game, so legally I count this as a win for Bao.",
       "Tactical retreat logged. My dignity just spiked.",
-      "Resigning early is just a speedrun of losing.",
-      "No Undo button claimed another brave soul.",
+      "Rage-quitting early is just a speedrun of losing.",
+      "You had an Undo button and a Resign button, yet you chose chaos.",
       "You left before I could blunder my Queen. Unfair.",
       "Abandoning the board? Stitch Loop is definitely seeing this.",
       "I'll mark that down as 'opponent feared the bun'."
@@ -190,7 +216,7 @@
       "Bao " + CONFIG.version + " wins. Honestly, I didn't expect that either.",
       "Game over. Tell Stitch Loop I might be slightly too powerful.",
       "My robot antenna is beaming with pride right now.",
-      "Checkmate delivered. No Undo button, no regrets.",
+      "Checkmate delivered. Even Undo can't save that one.",
       "The dumpling prevails. Rematch whenever your ego recovers.",
       "That's mate. I am framing this move log.",
       "Victory for Bao. My dignity meter is thriving."
@@ -205,14 +231,24 @@
       "A split point. My steamer is still warm for round two.",
       "Stalemate vibes. Call it a draw and run it back."
     ],
+    bannerResign: [
+      "A dignified resignation. Refreshingly polite compared to the rage-quitters.",
+      "King tipped cleanly. Bao " + CONFIG.version + " accepts your concession.",
+      "Resignation recorded as a finished game. Stitch Loop approves.",
+      "Graceful exit. My steamer basket salutes your sportsmanship.",
+      "You resigned before the chaos got worse. Respectable judgment.",
+      "Match conceded cleanly. My dignity rises with utmost decorum.",
+      "Fair concession. Want to run it back on a fresh board?",
+      "Polite resignation logged. Much calmer than flipping the table."
+    ],
     bannerRageQuit: [
       "Rage-quitting? Noted. Logging that as 'user friction' for Stitch Loop.",
       "Board abandoned. I am counting that as a clean win for Bao.",
       "Early exit detected. My dignity just went up.",
-      "Resetting mid-match? Bold strategy.",
+      "Rage-quitting mid-match? Bold strategy.",
       "Tactical escape logged. The pieces barely got warmed up.",
       "You walked away from a " + CONFIG.version + " dumpling. Respect.",
-      "Match forfeited. Complain below if you want an Undo button.",
+      "Match forfeited in dramatic fashion. Stitch Loop is taking notes.",
       "Rage-quit recorded. I'll keep the board warm for your comeback."
     ],
     rematchAfterWin: [
@@ -245,13 +281,23 @@
       "Draw broken? Let's find out. White to move.",
       "Clean slate. Let's see if either of us can finish the job."
     ],
+    rematchAfterResign: [
+      "Back after a dignified resignation? I respect the sportsmanship.",
+      "Fresh board. Let's see if you take this one all the way to checkmate.",
+      "Rematch accepted. Your polite concession last game is still on my fridge.",
+      "Round two. Undo is standing by if your mouse slips.",
+      "Back for redemption after resigning? White to move.",
+      "New game. No hard feelings about last round's concession.",
+      "Fresh start. Let's see if you can topple Bao " + CONFIG.version + " this time.",
+      "Ready for another go? My pieces are freshly steamed."
+    ],
     rematchAfterQuit: [
       "Returning after a tactical retreat? I respect the comeback.",
       "Fresh board. Let's try finishing this one, shall we?",
-      "Back from the rage-quit. Still no Undo button, just a heads up.",
+      "Back from the rage-quit. Remember, Undo and Resign are right there now.",
       "New game. I promise to be only moderately smug this time.",
       "Round two after the escape. My pieces are ready.",
-      "Glad you're back. The reset button is still watching us.",
+      "Glad you're back. The click guards are watching out for us.",
       "Starting over? Fair enough. Let's play it out.",
       "Fresh start. Let's see if this match makes it past the opening."
     ],
@@ -280,7 +326,7 @@
       "New game, clean move log. Show me what you've got.",
       "Pieces reset. Let's make some questionable decisions together.",
       "Another match? My steamer is always on.",
-      "Board is set. Still no Undo button, still maximum confidence.",
+      "Board is set. Undo is ready, confidence is still maximum.",
       "Welcome back to the board. Your move.",
       "Fresh start. Let's generate some quality telemetry.",
       "New round. I am ready to judge your opening all over again."
@@ -711,7 +757,7 @@
   const SPEECH_HOLD_MS = 1200;
   const QUIET_MOVE_CHANCE = 0.25;
   const QUIET_MOVE_COOLDOWN = 3;
-  const VALID_OUTCOMES = { win: true, loss: true, draw: true, ragequit: true };
+  const VALID_OUTCOMES = { win: true, loss: true, draw: true, resign: true, ragequit: true };
 
   const game = {
     board: initialBoard(),
@@ -722,8 +768,9 @@
     legalFromSelected: [],
     lastMove: null,
     moveLog: [], // array of { num, white, black }
+    undoStack: [], // deep snapshots recorded before each player move
     over: false,
-    outcome: null, // "win" | "loss" | "draw" | "ragequit"
+    outcome: null, // "win" | "loss" | "draw" | "resign" | "ragequit"
     lastDiagnosis: null,
     baoMood: "deadpan",
     playerPawnsLost: 0,
@@ -755,12 +802,13 @@
     gamesFinished: 0,
     wins: 0,
     rageQuits: 0,
+    abandonedGames: 0,
     dignity: 100,
-    lastOutcome: null, // "win" | "loss" | "draw" | "ragequit" | null
+    lastOutcome: null, // "win" | "loss" | "draw" | "resign" | "ragequit" | null
     winStreak: 0,
     lossStreak: 0,
     recentTitles: [], // up to 3 most recent diagnosis titles, newest first
-    feedbackQueue: [] // { id, pulse, note, outcome, moves, rageQuits, avgThinkSec, viewport, timestampIso }
+    feedbackQueue: [] // { id, pulse, note, outcome, moves, rageQuits, abandonedGames, avgThinkSec, viewport, timestampIso }
   };
 
   const dialogueBags = Object.create(null);
@@ -822,6 +870,7 @@
         gamesFinished: telemetry.gamesFinished,
         wins: telemetry.wins,
         rageQuits: telemetry.rageQuits,
+        abandonedGames: telemetry.abandonedGames,
         dignity: telemetry.dignity,
         lastOutcome: telemetry.lastOutcome,
         winStreak: telemetry.winStreak,
@@ -839,6 +888,7 @@
       if (Number.isFinite(parsed.gamesFinished)) telemetry.gamesFinished = Math.max(0, Math.floor(parsed.gamesFinished));
       if (Number.isFinite(parsed.wins)) telemetry.wins = Math.max(0, Math.floor(parsed.wins));
       if (Number.isFinite(parsed.rageQuits)) telemetry.rageQuits = Math.max(0, Math.floor(parsed.rageQuits));
+      if (Number.isFinite(parsed.abandonedGames)) telemetry.abandonedGames = Math.max(0, Math.floor(parsed.abandonedGames));
       if (Number.isFinite(parsed.dignity)) telemetry.dignity = Math.max(0, Math.min(100, Math.floor(parsed.dignity)));
       if (typeof parsed.lastOutcome === "string" && VALID_OUTCOMES[parsed.lastOutcome]) {
         telemetry.lastOutcome = parsed.lastOutcome;
@@ -862,6 +912,7 @@
             outcome: typeof f.outcome === "string" ? f.outcome.slice(0, 20) : "mid-game",
             moves: Number.isFinite(f.moves) ? Math.floor(f.moves) : 0,
             rageQuits: Number.isFinite(f.rageQuits) ? Math.floor(f.rageQuits) : 0,
+            abandonedGames: Number.isFinite(f.abandonedGames) ? Math.floor(f.abandonedGames) : 0,
             avgThinkSec: Number.isFinite(f.avgThinkSec) ? Number(f.avgThinkSec) : 0,
             viewport: typeof f.viewport === "string" ? f.viewport.slice(0, 24) : "web",
             timestampIso: typeof f.timestampIso === "string" ? f.timestampIso : new Date().toISOString()
@@ -889,6 +940,7 @@
       "- **Moves Played:** `" + entry.moves + "`",
       "- **Avg Player Think Time:** `" + entry.avgThinkSec + "s`",
       "- **Session Rage-Quits:** `" + entry.rageQuits + "`",
+      "- **Session Abandoned Games:** `" + (entry.abandonedGames || 0) + "`",
       "- **Viewport:** `" + entry.viewport + "`",
       "- **Logged At:** `" + entry.timestampIso + "`",
       "",
@@ -907,6 +959,7 @@
       "- Games finished: " + telemetry.gamesFinished,
       "- Player win rate: " + winRate,
       "- Rage-quits: " + telemetry.rageQuits,
+      "- Abandoned games: " + telemetry.abandonedGames,
       "- Bao dignity: " + telemetry.dignity + "%",
       "",
       "## Logged Player Pulses & Friction Notes"
@@ -995,10 +1048,21 @@
   function renderTelemetry() {
     document.getElementById("stat-finished").textContent = "Games finished: " + telemetry.gamesFinished;
     document.getElementById("stat-ragequits").textContent = "Rage-quits: " + telemetry.rageQuits;
+    document.getElementById("stat-abandoned").textContent = "Abandoned: " + telemetry.abandonedGames;
     const wr = telemetry.gamesFinished > 0 ? Math.round((telemetry.wins / telemetry.gamesFinished) * 100) + "%" : "—";
     document.getElementById("stat-winrate").textContent = "Win rate: " + wr;
     document.getElementById("stat-dignity").textContent = "Bao dignity: " + telemetry.dignity + "%";
     document.getElementById("feedback-badge").textContent = String(telemetry.feedbackQueue.length);
+  }
+
+  function updateMatchControls() {
+    const undoBtn = document.getElementById("btn-undo");
+    const resignBtn = document.getElementById("btn-resign");
+    const rageQuitBtn = document.getElementById("btn-rage-quit");
+    const hasMoves = game.moveLog.length > 0;
+    undoBtn.disabled = game.over || game.undoStack.length === 0;
+    resignBtn.disabled = game.over || !hasMoves;
+    rageQuitBtn.disabled = game.over || !hasMoves;
   }
 
   function renderMoveLog() {
@@ -1189,7 +1253,77 @@
     if (move.tr === 0 && move.tc === 7) game.castling.bK = false;
   }
 
+  function captureTurnSnapshot() {
+    return {
+      board: cloneBoard(game.board),
+      castling: {
+        wK: game.castling.wK,
+        wQ: game.castling.wQ,
+        bK: game.castling.bK,
+        bQ: game.castling.bQ
+      },
+      epTarget: game.epTarget ? { r: game.epTarget.r, c: game.epTarget.c } : null,
+      lastMove: game.lastMove ? Object.assign({}, game.lastMove) : null,
+      moveLog: game.moveLog.map(function (row) {
+        return { num: row.num, white: row.white, black: row.black };
+      }),
+      playerPawnsLost: game.playerPawnsLost,
+      playerCaptures: game.playerCaptures,
+      baoCaptures: game.baoCaptures,
+      playerChecksGiven: game.playerChecksGiven,
+      playerCastled: game.playerCastled,
+      playerPromotions: game.playerPromotions,
+      quietCooldownTurns: game.speech.quietCooldownTurns,
+      moveTimes: game.moveTimes.slice()
+    };
+  }
+
+  function undoLastTurn() {
+    if (game.over || game.undoStack.length === 0) return;
+    disarmConfirmation();
+    closePromotionPicker(false);
+    clearStallTimer();
+    clearPendingSpeech();
+    if (game.botTimer) {
+      window.clearTimeout(game.botTimer);
+      game.botTimer = null;
+    }
+
+    const snapshot = game.undoStack.pop();
+    game.board = snapshot.board;
+    game.castling = snapshot.castling;
+    game.epTarget = snapshot.epTarget;
+    game.lastMove = snapshot.lastMove;
+    game.moveLog = snapshot.moveLog;
+    game.playerPawnsLost = snapshot.playerPawnsLost;
+    game.playerCaptures = snapshot.playerCaptures;
+    game.baoCaptures = snapshot.baoCaptures;
+    game.playerChecksGiven = snapshot.playerChecksGiven;
+    game.playerCastled = snapshot.playerCastled;
+    game.playerPromotions = snapshot.playerPromotions;
+    game.speech.quietCooldownTurns = snapshot.quietCooldownTurns;
+    game.moveTimes = snapshot.moveTimes;
+    game.turn = "w";
+    game.selected = null;
+    game.legalFromSelected = [];
+    game.lastTurnTimestamp = Date.now();
+
+    setBaoSpeech(pickDialogueLine("undo"), "deadpan", {
+      priority: SPEECH_PRIORITY.LIFECYCLE,
+      source: "system"
+    });
+    renderMoveLog();
+    renderBoard();
+    updateMatchControls();
+    armStallTimer();
+  }
+
   function executeMove(move, color) {
+    if (color === "w") {
+      disarmConfirmation();
+      game.undoStack.push(captureTurnSnapshot());
+    }
+
     const prevBoard = game.board;
     const movedPiece = prevBoard[move.fr][move.fc];
     const nextBoard = applyMoveToBoard(prevBoard, move);
@@ -1232,6 +1366,7 @@
       }
       renderMoveLog();
       renderBoard();
+      updateMatchControls();
       return;
     }
 
@@ -1241,6 +1376,7 @@
       endMatch("draw");
       renderMoveLog();
       renderBoard();
+      updateMatchControls();
       return;
     }
 
@@ -1296,6 +1432,7 @@
       clearStallTimer();
       renderMoveLog();
       renderBoard();
+      updateMatchControls();
       renderTelemetry();
       saveTelemetry();
       scheduleBaoTurn();
@@ -1316,6 +1453,7 @@
       game.lastTurnTimestamp = Date.now();
       renderMoveLog();
       renderBoard();
+      updateMatchControls();
       renderTelemetry();
       saveTelemetry();
       armStallTimer();
@@ -1325,6 +1463,7 @@
   function scheduleBaoTurn() {
     if (game.botTimer) window.clearTimeout(game.botTimer);
     game.botTimer = window.setTimeout(function () {
+      game.botTimer = null;
       if (game.over || game.turn !== "b") return;
       const move = pickBaoMove(game.board, game.castling, game.epTarget);
       if (move) executeMove(move, "b");
@@ -1339,6 +1478,7 @@
 
   function diagnosePlaystyle(outcome) {
     if (outcome === "ragequit") return "Tactical Escape Artist";
+    if (outcome === "resign") return "Dignified Conceder";
 
     const moves = game.moveLog.length;
     const avg = computeAvgThinkSec();
@@ -1458,6 +1598,9 @@
     if (telemetry.lastOutcome === "draw") {
       return { text: pickDialogueLine("rematchAfterDraw"), mood: "deadpan" };
     }
+    if (telemetry.lastOutcome === "resign") {
+      return { text: pickDialogueLine("rematchAfterResign"), mood: "smug" };
+    }
     if (telemetry.lastOutcome === "ragequit") {
       return { text: pickDialogueLine("rematchAfterQuit"), mood: "smug" };
     }
@@ -1465,12 +1608,16 @@
   }
 
   function endMatch(outcome) {
+    disarmConfirmation();
     closePromotionPicker(false);
     game.over = true;
     game.outcome = outcome;
     clearStallTimer();
     clearPendingSpeech();
-    if (game.botTimer) window.clearTimeout(game.botTimer);
+    if (game.botTimer) {
+      window.clearTimeout(game.botTimer);
+      game.botTimer = null;
+    }
 
     game.lastDiagnosis = diagnosePlaystyle(outcome);
     recordMatchDiagnosis(game.lastDiagnosis);
@@ -1504,6 +1651,14 @@
           priority: SPEECH_PRIORITY.LIFECYCLE,
           source: "system"
         });
+      } else if (outcome === "resign") {
+        telemetry.winStreak = 0;
+        telemetry.lossStreak += 1;
+        telemetry.dignity = Math.min(100, telemetry.dignity + 10);
+        setBaoSpeech(pickDialogueLine("bannerResign"), "smug", {
+          priority: SPEECH_PRIORITY.LIFECYCLE,
+          source: "system"
+        });
       } else {
         telemetry.winStreak = 0;
         telemetry.lossStreak = 0;
@@ -1514,16 +1669,22 @@
       }
     }
 
+    renderBoard();
+    updateMatchControls();
     renderTelemetry();
     saveTelemetry();
     openRoastModal(outcome);
   }
 
   function startNewGame() {
+    disarmConfirmation();
     closePromotionPicker(false);
     clearStallTimer();
     clearPendingSpeech();
-    if (game.botTimer) window.clearTimeout(game.botTimer);
+    if (game.botTimer) {
+      window.clearTimeout(game.botTimer);
+      game.botTimer = null;
+    }
     game.board = initialBoard();
     game.turn = "w";
     game.castling = { wK: true, wQ: true, bK: true, bQ: true };
@@ -1532,6 +1693,7 @@
     game.legalFromSelected = [];
     game.lastMove = null;
     game.moveLog = [];
+    game.undoStack = [];
     game.over = false;
     game.outcome = null;
     game.lastDiagnosis = null;
@@ -1552,6 +1714,7 @@
     });
     renderMoveLog();
     renderBoard();
+    updateMatchControls();
     armStallTimer();
   }
 
@@ -1586,6 +1749,12 @@
       diagEl.textContent = game.lastDiagnosis || diagnosePlaystyle("draw");
       quoteEl.textContent = "\"" + pickDialogueLine("excusesDraw") + "\"";
       baoSlot.replaceChildren(buildBaoSvg("deadpan"));
+      rematchBtn.textContent = "Play Rematch";
+    } else if (mode === "resign") {
+      titleEl.textContent = "You Resigned to Bao " + CONFIG.version;
+      diagEl.textContent = game.lastDiagnosis || diagnosePlaystyle("resign");
+      quoteEl.textContent = "\"" + pickDialogueLine("excusesResign") + "\"";
+      baoSlot.replaceChildren(buildBaoSvg("smug"));
       rematchBtn.textContent = "Play Rematch";
     } else {
       titleEl.textContent = "Rage-Quit Detected!";
@@ -1775,6 +1944,7 @@
       outcome: game.outcome || "mid-game",
       moves: game.moveLog.length,
       rageQuits: telemetry.rageQuits,
+      abandonedGames: telemetry.abandonedGames,
       avgThinkSec: computeAvgThinkSec(),
       viewport: window.innerWidth + "x" + window.innerHeight,
       timestampIso: new Date().toISOString()
@@ -1828,7 +1998,48 @@
     }
   }
 
-  /* 11. EVENT WIRING */
+  /* 11. INLINE TWO-CLICK CONFIRMATIONS & EVENT WIRING */
+  const CONFIRM_TIMEOUT_MS = 4000;
+  let armedConfirm = null;
+
+  function announceConfirmation(msg) {
+    const live = document.getElementById("confirm-live-region");
+    if (live) live.textContent = msg;
+  }
+
+  function disarmConfirmation() {
+    if (!armedConfirm) return;
+    if (armedConfirm.timer) window.clearTimeout(armedConfirm.timer);
+    armedConfirm.button.classList.remove("btn-armed");
+    armedConfirm.labelEl.textContent = armedConfirm.defaultLabel;
+    armedConfirm = null;
+    announceConfirmation("");
+  }
+
+  function handleConfirmedAction(actionId, buttonId, labelId, defaultLabel, confirmLabel, announcement, onConfirm) {
+    if (armedConfirm && armedConfirm.id === actionId) {
+      disarmConfirmation();
+      onConfirm();
+      return;
+    }
+    disarmConfirmation();
+    const button = document.getElementById(buttonId);
+    const labelEl = document.getElementById(labelId);
+    button.classList.add("btn-armed");
+    labelEl.textContent = confirmLabel;
+    announceConfirmation(announcement);
+    const timer = window.setTimeout(function () {
+      disarmConfirmation();
+    }, CONFIRM_TIMEOUT_MS);
+    armedConfirm = {
+      id: actionId,
+      button: button,
+      labelEl: labelEl,
+      defaultLabel: defaultLabel,
+      timer: timer
+    };
+  }
+
   function handleSquareClick(e) {
     const sq = e.target.closest(".sq");
     if (!sq || game.over || game.turn !== "w" || game.pendingPromotion) return;
@@ -1862,14 +2073,69 @@
 
   function wireEvents() {
     document.getElementById("chessboard").addEventListener("click", handleSquareClick);
-    document.getElementById("btn-new-game").addEventListener("click", startNewGame);
-    document.getElementById("btn-rage-quit").addEventListener("click", function () {
-      if (game.moveLog.length === 0) {
-        setBaoSpeech("You haven't even moved yet and you're already resetting?", "smug");
-        showToast("Make at least 1 move to unlock a certified Rage-Quit.");
+    document.getElementById("btn-undo").addEventListener("click", undoLastTurn);
+
+    document.getElementById("btn-new-game").addEventListener("click", function () {
+      if (game.moveLog.length > 0 && !game.over) {
+        handleConfirmedAction(
+          "new-game",
+          "btn-new-game",
+          "btn-new-game-label",
+          "New Game",
+          "Confirm New Game?",
+          "New Game confirmation armed. Click Confirm New Game within 4 seconds to abandon the active match.",
+          function () {
+            telemetry.abandonedGames += 1;
+            saveTelemetry();
+            renderTelemetry();
+            startNewGame();
+          }
+        );
         return;
       }
-      endMatch("ragequit");
+      startNewGame();
+    });
+
+    document.getElementById("btn-resign").addEventListener("click", function () {
+      if (game.over || game.moveLog.length === 0) return;
+      handleConfirmedAction(
+        "resign",
+        "btn-resign",
+        "btn-resign-label",
+        "Resign",
+        "Confirm Resign?",
+        "Resign confirmation armed. Click Confirm Resign within 4 seconds to resign the match.",
+        function () {
+          endMatch("resign");
+        }
+      );
+    });
+
+    document.getElementById("btn-rage-quit").addEventListener("click", function () {
+      if (game.over || game.moveLog.length === 0) return;
+      handleConfirmedAction(
+        "rage-quit",
+        "btn-rage-quit",
+        "btn-rage-quit-label",
+        "Rage-Quit",
+        "Confirm Rage-Quit?",
+        "Rage-Quit confirmation armed. Click Confirm Rage-Quit within 4 seconds to log a rage-quit.",
+        function () {
+          endMatch("ragequit");
+        }
+      );
+    });
+
+    document.addEventListener("click", function (e) {
+      if (armedConfirm && !armedConfirm.button.contains(e.target)) {
+        disarmConfirmation();
+      }
+    });
+
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape" && armedConfirm) {
+        disarmConfirmation();
+      }
     });
 
     document.getElementById("btn-changelog").addEventListener("click", function () { renderInfoModal("changelog"); });
@@ -1949,6 +2215,7 @@
   });
   renderMoveLog();
   renderBoard();
+  updateMatchControls();
   renderTelemetry();
   armStallTimer();
 })();

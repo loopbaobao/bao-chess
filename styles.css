@@ -1,5 +1,5 @@
 /* ============================================================================
- * BAO CHESS v0.1 — Stitch Design System Stylesheet
+ * BAO CHESS v0.4 — Stitch Design System Stylesheet
  * Tokens extracted verbatim from Stitch Design project (DESIGN.md)
  * ============================================================================ */
 
@@ -72,6 +72,14 @@ body {
 .toy-btn:active:not(:disabled) {
   transform: translateY(3px);
   box-shadow: 0 0 0 var(--outline);
+}
+.toy-btn:disabled {
+  opacity: 0.52;
+  cursor: not-allowed;
+  box-shadow: 0 2px 0 var(--outline-subtle);
+  border-color: var(--outline-subtle);
+  background: var(--surface-low);
+  color: var(--on-surface-variant);
 }
 .toy-card {
   box-shadow: 0 4px 0 var(--outline);
@@ -186,8 +194,18 @@ body {
   background: var(--card-white);
   border: 2px solid var(--outline);
 }
-.btn-secondary:hover {
+.btn-secondary:hover:not(:disabled) {
   background: var(--bamboo-cream);
+}
+
+.btn-armed,
+.btn-armed:hover:not(:disabled) {
+  background: var(--coral-blush);
+  border-color: var(--outline);
+  color: var(--on-surface);
+}
+.btn-armed:hover:not(:disabled) {
+  background: var(--coral-hover);
 }
 
 .btn-soft {

@@ -4,7 +4,18 @@ Watch **Bao the Overconfident Bot** evolve from a barebones `v0.1` into a genuin
 
 ---
 
-## `v0.3` — Accessible Pawn Promotion Piece Picker *(Current)*
+## `v0.4` — Persistent Board DOM, Web Audio Cues, Drag-and-Drop & Capture Trays *(Current)*
+- **Triggered by:** Day 1 changelog note (`CHANGELOG.md`) flagging missing sound effects and drag-and-drop moves, plus tactile board interaction audit identifying full 64-square DOM teardown on every click, shared `#FFD166` last-move/selection collision, and missing captured-piece trays.
+- **What's upgraded:**
+  - Replaced full board DOM rebuilds with 64 persistent square nodes updated in place, preserving focus and enabling brief piece landing, capture impact, and check pulse animations (respecting `prefers-reduced-motion`).
+  - Separated `.sq-last` (soft butter wash) from `.sq-selected` (solid butter fill with dark inset ring), and added `.sq-drop-target` hover highlights during pointer drags.
+  - Added zero-dependency synthesized Web Audio cues for moves, captures, checks, and game end, paired with a header mute toggle (`#btn-sound-toggle`) persisted in `localStorage`.
+  - Added pointer drag-and-drop moves with a 6px threshold, floating piece ghost, and promotion-picker integration while preserving click-to-move and keyboard play.
+  - Added sorted captured-piece trays (`#captured-by-bao` and `#captured-by-player`) in both player strips, including en passant captures.
+
+---
+
+## `v0.3` — Accessible Pawn Promotion Piece Picker
 - **Triggered by:** Player promotion UX gap (pawns auto-promoted to Queen without a piece choice or promotion square cue).
 - **What's upgraded:**
   - Added an accessible, CSP-safe pawn promotion picker modal letting players choose **Queen**, **Rook**, **Bishop**, or **Knight** on quiet pushes and captures, with **Cancel**, backdrop click, and **Escape** dismissal.

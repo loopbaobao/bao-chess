@@ -1,5 +1,5 @@
 /* ============================================================================
- * BAO CHESS v0.3 — Playable Chess + Bao-Bot + Petty Telemetry + Stitch Loop Pipe
+ * BAO CHESS v0.4 — Playable Chess + Bao-Bot + Petty Telemetry + Stitch Loop Pipe
  * Designed in Stitch Design. Zero external dependencies. Strict CSP-compliant.
  * ============================================================================ */
 
@@ -8,7 +8,7 @@
 
   /* 1. CONFIGURATION — Replace YOUR_USERNAME with your GitHub username! */
   const CONFIG = {
-    version: "v0.3",
+    version: "v0.4",
     githubRepo: "loopbaobao/bao-chess",
     storageKey: "bao_chess_telemetry_v1",
     maxNoteLength: 500,
@@ -17,6 +17,12 @@
 
   /* 2. CHANGELOG (Stitch Loop appends a summary here & in CHANGELOG.md on every PR!) */
   const CHANGELOG = [
+    {
+      version: "v0.4",
+      date: "Upgrade 3",
+      signal: "Post-game timing, rematch hierarchy, reopen bar & PNG Roast Card",
+      summary: "Added a 1.2s final-move reveal before opening the Roast Card, a persistent post-game bar to reopen the exact cached Roast Card or rematch in one click, promoted Play Rematch above feedback on desktop and mobile, and added 2x Stitch-styled PNG card download plus reliable text copy with fallbacks."
+    },
     {
       version: "v0.3",
       date: "Upgrade 2",
@@ -709,6 +715,7 @@
     LIFECYCLE: 4
   };
   const SPEECH_HOLD_MS = 1200;
+  const ROAST_MODAL_DELAY_MS = 1200;
   const QUIET_MOVE_CHANCE = 0.25;
   const QUIET_MOVE_COOLDOWN = 3;
   const VALID_OUTCOMES = { win: true, loss: true, draw: true, ragequit: true };
@@ -725,6 +732,7 @@
     over: false,
     outcome: null, // "win" | "loss" | "draw" | "ragequit"
     lastDiagnosis: null,
+    postGameCard: null, // cached { outcome, title, diagnosis, mood, quote }
     baoMood: "deadpan",
     playerPawnsLost: 0,
     playerCaptures: 0,
@@ -736,6 +744,7 @@
     lastTurnTimestamp: Date.now(),
     stallTimer: null,
     botTimer: null,
+    roastTimer: null,
     pendingPromotion: null,
     promoReturnFocus: null,
     selectedPulse: "fun",
@@ -1163,6 +1172,28 @@
     }
   }
 
+  function clearRoastTimer() {
+    if (game.roastTimer) {
+      window.clearTimeout(game.roastTimer);
+      game.roastTimer = null;
+    }
+  }
+
+  function renderPostGameBar() {
+    const bar = document.getElementById("post-game-bar");
+    const summary = document.getElementById("post-game-summary");
+    if (!bar) return;
+    if (!game.over) {
+      bar.classList.add("is-hidden");
+      return;
+    }
+    if (summary) {
+      const card = game.postGameCard;
+      summary.textContent = card ? card.title : "Match finished";
+    }
+    bar.classList.remove("is-hidden");
+  }
+
   function armStallTimer() {
     clearStallTimer();
     if (game.over || game.turn !== "w") return;
@@ -1225,22 +1256,22 @@
     if (oppMoves.length === 0) {
       clearStallTimer();
       game.over = true;
+      renderMoveLog();
+      renderBoard();
       if (oppInCheck) {
         endMatch(color === "w" ? "win" : "loss");
       } else {
         endMatch("draw");
       }
-      renderMoveLog();
-      renderBoard();
       return;
     }
 
     if (isInsufficientMaterial(nextBoard)) {
       clearStallTimer();
       game.over = true;
-      endMatch("draw");
       renderMoveLog();
       renderBoard();
+      endMatch("draw");
       return;
     }
 
@@ -1464,16 +1495,55 @@
     return { text: pickDialogueLine("rematchGeneral"), mood: "deadpan" };
   }
 
+  function buildPostGameCard(outcome, diagnosis) {
+    if (outcome === "win") {
+      return {
+        outcome: "win",
+        title: "You Beat Bao " + CONFIG.version + "!",
+        diagnosis: diagnosis,
+        mood: "flustered",
+        quote: pickDialogueLine("excusesWin")
+      };
+    }
+    if (outcome === "loss") {
+      return {
+        outcome: "loss",
+        title: "Bao " + CONFIG.version + " Beat You!",
+        diagnosis: diagnosis,
+        mood: "smug",
+        quote: pickDialogueLine("excusesLoss")
+      };
+    }
+    if (outcome === "draw") {
+      return {
+        outcome: "draw",
+        title: "Draw vs. Bao " + CONFIG.version,
+        diagnosis: diagnosis,
+        mood: "deadpan",
+        quote: pickDialogueLine("excusesDraw")
+      };
+    }
+    return {
+      outcome: "ragequit",
+      title: "Rage-Quit Detected!",
+      diagnosis: diagnosis,
+      mood: "smug",
+      quote: pickDialogueLine("excusesQuit")
+    };
+  }
+
   function endMatch(outcome) {
     closePromotionPicker(false);
     game.over = true;
     game.outcome = outcome;
     clearStallTimer();
     clearPendingSpeech();
+    clearRoastTimer();
     if (game.botTimer) window.clearTimeout(game.botTimer);
 
     game.lastDiagnosis = diagnosePlaystyle(outcome);
     recordMatchDiagnosis(game.lastDiagnosis);
+    game.postGameCard = buildPostGameCard(outcome, game.lastDiagnosis);
     telemetry.lastOutcome = outcome;
 
     if (outcome === "ragequit") {
@@ -1516,13 +1586,19 @@
 
     renderTelemetry();
     saveTelemetry();
-    openRoastModal(outcome);
+    renderPostGameBar();
+    game.roastTimer = window.setTimeout(function () {
+      game.roastTimer = null;
+      if (!game.over || game.outcome !== outcome) return;
+      openRoastModal(outcome);
+    }, ROAST_MODAL_DELAY_MS);
   }
 
   function startNewGame() {
     closePromotionPicker(false);
     clearStallTimer();
     clearPendingSpeech();
+    clearRoastTimer();
     if (game.botTimer) window.clearTimeout(game.botTimer);
     game.board = initialBoard();
     game.turn = "w";
@@ -1535,6 +1611,7 @@
     game.over = false;
     game.outcome = null;
     game.lastDiagnosis = null;
+    game.postGameCard = null;
     game.playerPawnsLost = 0;
     game.playerCaptures = 0;
     game.baoCaptures = 0;
@@ -1545,6 +1622,7 @@
     game.lastTurnTimestamp = Date.now();
     game.speech.quietCooldownTurns = 0;
     closeRoastModal();
+    renderPostGameBar();
     const opening = pickOpeningSpeech();
     setBaoSpeech(opening.text, opening.mood, {
       priority: SPEECH_PRIORITY.LIFECYCLE,
@@ -1557,46 +1635,37 @@
 
   /* 10. MODALS: POST-GAME ROAST + 1-TAP PULSE + CUSTOM FEEDBACK + CHANGELOG */
   function openRoastModal(mode) {
+    clearRoastTimer();
     const titleEl = document.getElementById("roast-modal-title");
     const diagEl = document.getElementById("roast-diagnosis");
     const quoteEl = document.getElementById("roast-quote");
     const baoSlot = document.getElementById("roast-bao-slot");
     const rematchBtn = document.getElementById("btn-play-rematch");
 
-    if (mode === "mid-game") {
+    if (mode === "mid-game" && !game.over) {
       titleEl.textContent = "Help Stitch Loop Upgrade Bao";
       diagEl.textContent = "Live Beta Tester · " + CONFIG.version;
       quoteEl.textContent = "\"Tell Stitch Loop what feels clunky, confusing, or missing right now.\"";
       baoSlot.replaceChildren(buildBaoSvg("deadpan"));
       rematchBtn.textContent = "Back to Board";
-    } else if (mode === "win") {
-      titleEl.textContent = "You Beat Bao " + CONFIG.version + "!";
-      diagEl.textContent = game.lastDiagnosis || diagnosePlaystyle("win");
-      quoteEl.textContent = "\"" + pickDialogueLine("excusesWin") + "\"";
-      baoSlot.replaceChildren(buildBaoSvg("flustered"));
-      rematchBtn.textContent = "Play Rematch";
-    } else if (mode === "loss") {
-      titleEl.textContent = "Bao " + CONFIG.version + " Beat You!";
-      diagEl.textContent = game.lastDiagnosis || diagnosePlaystyle("loss");
-      quoteEl.textContent = "\"" + pickDialogueLine("excusesLoss") + "\"";
-      baoSlot.replaceChildren(buildBaoSvg("smug"));
-      rematchBtn.textContent = "Play Rematch";
-    } else if (mode === "draw") {
-      titleEl.textContent = "Draw vs. Bao " + CONFIG.version;
-      diagEl.textContent = game.lastDiagnosis || diagnosePlaystyle("draw");
-      quoteEl.textContent = "\"" + pickDialogueLine("excusesDraw") + "\"";
-      baoSlot.replaceChildren(buildBaoSvg("deadpan"));
-      rematchBtn.textContent = "Play Rematch";
     } else {
-      titleEl.textContent = "Rage-Quit Detected!";
-      diagEl.textContent = game.lastDiagnosis || diagnosePlaystyle("ragequit");
-      quoteEl.textContent = "\"" + pickDialogueLine("excusesQuit") + "\"";
-      baoSlot.replaceChildren(buildBaoSvg("smug"));
+      const effectiveOutcome = game.over ? (game.outcome || mode || "win") : (mode || "win");
+      if (!game.postGameCard || game.postGameCard.outcome !== effectiveOutcome) {
+        const diag = game.lastDiagnosis || diagnosePlaystyle(effectiveOutcome);
+        game.postGameCard = buildPostGameCard(effectiveOutcome, diag);
+      }
+      const card = game.postGameCard;
+      titleEl.textContent = card.title;
+      diagEl.textContent = card.diagnosis;
+      quoteEl.textContent = "\"" + card.quote + "\"";
+      baoSlot.replaceChildren(buildBaoSvg(card.mood));
       rematchBtn.textContent = "Play Rematch";
     }
 
     document.getElementById("feedback-note").value = "";
     document.getElementById("feedback-sent-bar").classList.add("is-hidden");
+    const fallbackBox = document.getElementById("share-fallback-box");
+    if (fallbackBox) fallbackBox.classList.add("is-hidden");
     document.getElementById("roast-modal-backdrop").classList.remove("is-hidden");
   }
 
@@ -1802,29 +1871,497 @@
     showToast("💌 Feedback + telemetry logged for Stitch Loop!");
   }
 
-  function copyShareCard() {
+  function getFinalSanMove() {
+    if (!game.moveLog.length) return null;
+    const lastRow = game.moveLog[game.moveLog.length - 1];
+    return lastRow.black || lastRow.white || null;
+  }
+
+  function getCanonicalGameUrl() {
+    try {
+      const loc = window.location;
+      if (loc && (loc.protocol === "https:" || loc.protocol === "http:")) {
+        const host = loc.hostname || "";
+        if (host && host !== "localhost" && host !== "127.0.0.1" && host !== "0.0.0.0") {
+          return loc.origin + loc.pathname;
+        }
+      }
+    } catch (_e) {}
+    if (isValidRepo(CONFIG.githubRepo)) {
+      const parts = CONFIG.githubRepo.split("/");
+      return "https://" + parts[0] + ".github.io/" + parts[1] + "/";
+    }
+    return "https://loopbaobao.github.io/bao-chess/";
+  }
+
+  function buildShareCardText() {
     const title = document.getElementById("roast-modal-title").textContent;
     const diag = document.getElementById("roast-diagnosis").textContent;
     const quote = document.getElementById("roast-quote").textContent;
-    const text = [
+    const finalSan = getFinalSanMove();
+    const moveSummary = game.moveLog.length + " moves" + (finalSan ? " · Final move: " + finalSan : "");
+    return [
       "🥟 Bao Chess " + CONFIG.version + " (Evolved by Stitch Loop)",
-      title + " · " + game.moveLog.length + " moves",
+      title + " · " + moveSummary,
       "Diagnosis: " + diag,
       "Bao says: " + quote,
-      "Bao dignity: " + telemetry.dignity + "%"
+      "Bao dignity: " + telemetry.dignity + "%",
+      "Play: " + getCanonicalGameUrl()
     ].join("\n");
+  }
 
+  function copyTextViaExecCommand(text) {
+    try {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.setAttribute("readonly", "");
+      ta.style.position = "fixed";
+      ta.style.left = "-9999px";
+      ta.style.top = "0";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      ta.setSelectionRange(0, text.length);
+      const ok = Boolean(document.execCommand && document.execCommand("copy"));
+      document.body.removeChild(ta);
+      return ok;
+    } catch (_e) {
+      return false;
+    }
+  }
+
+  function showShareFallbackBox(text) {
+    const box = document.getElementById("share-fallback-box");
+    const ta = document.getElementById("share-fallback-text");
+    if (!box || !ta) return;
+    ta.value = text;
+    box.classList.remove("is-hidden");
+    ta.focus();
+    ta.select();
+    showToast("Clipboard blocked — copy the highlighted text below.");
+  }
+
+  function markShareCopied() {
     const label = document.getElementById("copy-share-label");
+    const box = document.getElementById("share-fallback-box");
+    if (box) box.classList.add("is-hidden");
+    if (label) {
+      label.textContent = "Copied Share Card!";
+      window.setTimeout(function () { label.textContent = "Copy Share Card"; }, 1800);
+    }
+  }
+
+  function copyShareCard() {
+    const text = buildShareCardText();
+    const tryFallback = function () {
+      if (copyTextViaExecCommand(text)) {
+        markShareCopied();
+      } else {
+        showShareFallbackBox(text);
+      }
+    };
+
     if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
-      navigator.clipboard.writeText(text).then(
-        function () {
-          label.textContent = "Copied Share Card!";
-          window.setTimeout(function () { label.textContent = "Copy Share Card"; }, 1800);
-        },
-        function () { showToast("Could not access clipboard in this view."); }
-      );
+      navigator.clipboard.writeText(text).then(markShareCopied, tryFallback);
     } else {
-      showToast("Clipboard unavailable in this browser.");
+      tryFallback();
+    }
+  }
+
+  function drawRoundRect(ctx, x, y, w, h, r) {
+    const radius = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + radius, y);
+    ctx.arcTo(x + w, y, x + w, y + h, radius);
+    ctx.arcTo(x + w, y + h, x, y + h, radius);
+    ctx.arcTo(x, y + h, x, y, radius);
+    ctx.arcTo(x, y, x + w, y, radius);
+    ctx.closePath();
+  }
+
+  function wrapCanvasText(ctx, text, maxWidth, maxLines) {
+    const words = String(text || "").split(/\s+/).filter(Boolean);
+    if (!words.length) return [""];
+    const lines = [];
+    let current = words[0];
+    for (let i = 1; i < words.length; i++) {
+      const candidate = current + " " + words[i];
+      if (ctx.measureText(candidate).width <= maxWidth) {
+        current = candidate;
+      } else {
+        lines.push(current);
+        current = words[i];
+        if (lines.length === maxLines - 1) break;
+      }
+    }
+    if (lines.length < maxLines) {
+      lines.push(current);
+    }
+    if (lines.length === maxLines && words.length > 0) {
+      let last = lines[maxLines - 1];
+      while (ctx.measureText(last).width > maxWidth && last.length > 4) {
+        last = last.slice(0, -2) + "…";
+      }
+      lines[maxLines - 1] = last;
+    }
+    return lines;
+  }
+
+  function drawBaoOnCanvas(ctx, x, y, size, mood) {
+    const scale = size / 112;
+    const flustered = mood === "flustered";
+    const smug = mood === "smug";
+
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(scale, scale);
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+
+    // Antenna
+    ctx.beginPath();
+    ctx.moveTo(56, 25);
+    ctx.lineTo(flustered ? 66 : 56, 12);
+    ctx.strokeStyle = "#2B2120";
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(flustered ? 67 : 56, 10, 5, 0, Math.PI * 2);
+    ctx.fillStyle = flustered ? "#FFD166" : "#FF8599";
+    ctx.fill();
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+
+    // Steamed-bun body
+    ctx.beginPath();
+    ctx.moveTo(18, 66);
+    ctx.bezierCurveTo(18, 41, 33.5, 25, 56, 25);
+    ctx.bezierCurveTo(78.5, 25, 94, 41, 94, 66);
+    ctx.bezierCurveTo(94, 79.5, 82.5, 85, 56, 85);
+    ctx.bezierCurveTo(29.5, 85, 18, 79.5, 18, 66);
+    ctx.closePath();
+    ctx.fillStyle = "#FFFFFF";
+    ctx.fill();
+    ctx.strokeStyle = "#2B2120";
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    // Bottom shading
+    ctx.beginPath();
+    ctx.moveTo(23, 72);
+    ctx.bezierCurveTo(29, 79.5, 41, 82, 56, 82);
+    ctx.bezierCurveTo(71, 82, 83, 79.5, 89, 72);
+    ctx.bezierCurveTo(86, 78, 74, 83.5, 56, 83.5);
+    ctx.bezierCurveTo(38, 83.5, 26, 78, 23, 72);
+    ctx.closePath();
+    ctx.fillStyle = "#F6EAD7";
+    ctx.fill();
+
+    // Top pleats
+    ctx.strokeStyle = "#2B2120";
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(44, 27.5);
+    ctx.bezierCurveTo(47.5, 33, 51.5, 35.5, 56, 35.5);
+    ctx.bezierCurveTo(60.5, 35.5, 64.5, 33, 68, 27.5);
+    ctx.stroke();
+
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(36, 31);
+    ctx.bezierCurveTo(41, 35, 46, 37, 50, 37);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(76, 31);
+    ctx.bezierCurveTo(71, 35, 66, 37, 62, 37);
+    ctx.stroke();
+
+    // Face by mood
+    if (flustered) {
+      ctx.strokeStyle = "#2B2120";
+      ctx.lineWidth = 2.8;
+      ctx.beginPath();
+      ctx.moveTo(38, 52);
+      ctx.lineTo(46, 56);
+      ctx.lineTo(38, 60);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(74, 52);
+      ctx.lineTo(66, 56);
+      ctx.lineTo(74, 60);
+      ctx.stroke();
+
+      ctx.fillStyle = "rgba(255, 133, 153, 0.9)";
+      ctx.beginPath();
+      ctx.ellipse(34, 64, 7, 4, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.ellipse(78, 64, 7, 4, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(49, 65);
+      ctx.bezierCurveTo(51, 63, 53, 67, 56, 65);
+      ctx.bezierCurveTo(59, 63, 61, 67, 63, 65);
+      ctx.stroke();
+
+      // Sweat drop
+      ctx.beginPath();
+      ctx.moveTo(84, 36);
+      ctx.bezierCurveTo(84, 36, 89, 42, 89, 45.5);
+      ctx.bezierCurveTo(89, 48.2, 86.8, 50, 84, 50);
+      ctx.bezierCurveTo(81.2, 50, 79, 48.2, 79, 45.5);
+      ctx.bezierCurveTo(79, 42, 84, 36, 84, 36);
+      ctx.closePath();
+      ctx.fillStyle = "#B7CEB5";
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    } else if (smug) {
+      ctx.strokeStyle = "#2B2120";
+      ctx.lineWidth = 2.8;
+      ctx.beginPath();
+      ctx.moveTo(37, 56);
+      ctx.bezierCurveTo(39, 52, 46, 52, 48, 56);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(64, 56);
+      ctx.bezierCurveTo(66, 52, 73, 52, 75, 56);
+      ctx.stroke();
+
+      ctx.fillStyle = "rgba(255, 133, 153, 0.75)";
+      ctx.beginPath();
+      ctx.ellipse(34.5, 63, 6, 3.4, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.ellipse(77.5, 63, 6, 3.4, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(50, 63);
+      ctx.bezierCurveTo(53, 67, 59, 67, 62, 62);
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = "#2B2120";
+      ctx.beginPath();
+      ctx.arc(43, 56, 3.8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(69, 56, 3.8, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "rgba(255, 133, 153, 0.72)";
+      ctx.beginPath();
+      ctx.ellipse(34.5, 63, 6, 3.4, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.ellipse(77.5, 63, 6, 3.4, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = "#2B2120";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(51.5, 63);
+      ctx.lineTo(60.5, 63);
+      ctx.stroke();
+    }
+
+    // Mechanical base
+    drawRoundRect(ctx, 31, 85, 50, 14, 7);
+    ctx.fillStyle = "#B7CEB5";
+    ctx.fill();
+    ctx.strokeStyle = "#2B2120";
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    ctx.fillStyle = "#2B2120";
+    [42, 56, 70].forEach(function (cx) {
+      ctx.beginPath();
+      ctx.arc(cx, 92, 2, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    ctx.restore();
+  }
+
+  function renderRoastCardCanvas() {
+    const logicalW = 600;
+    const logicalH = 400;
+    const scale = 2;
+    const canvas = document.createElement("canvas");
+    canvas.width = logicalW * scale;
+    canvas.height = logicalH * scale;
+
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+    ctx.scale(scale, scale);
+
+    const card = game.over && game.postGameCard ? game.postGameCard : null;
+    const title = card ? card.title : document.getElementById("roast-modal-title").textContent;
+    const diagnosis = card ? card.diagnosis : document.getElementById("roast-diagnosis").textContent;
+    const quote = card ? "\"" + card.quote + "\"" : document.getElementById("roast-quote").textContent;
+    const mood = card ? card.mood : "deadpan";
+    const finalSan = getFinalSanMove() || "—";
+    const moveCount = game.moveLog.length;
+    const dignity = telemetry.dignity;
+    const gameUrl = getCanonicalGameUrl();
+
+    // Background canvas (#FFFBF2)
+    ctx.fillStyle = "#FFFBF2";
+    ctx.fillRect(0, 0, logicalW, logicalH);
+
+    // Subtle top checkerboard accent bar (#F6EAD7 / #B7CEB5)
+    const sqSize = 18;
+    for (let i = 0; i < Math.ceil(logicalW / sqSize); i++) {
+      ctx.fillStyle = i % 2 === 0 ? "#F6EAD7" : "#B7CEB5";
+      ctx.fillRect(i * sqSize, 0, sqSize, 10);
+      ctx.fillStyle = i % 2 === 0 ? "#B7CEB5" : "#F6EAD7";
+      ctx.fillRect(i * sqSize, logicalH - 10, sqSize, 10);
+    }
+
+    // Tactile offset shadow + main card
+    drawRoundRect(ctx, 24, 30, 552, 344, 22);
+    ctx.fillStyle = "#2B2120";
+    ctx.fill();
+
+    drawRoundRect(ctx, 24, 24, 552, 344, 22);
+    ctx.fillStyle = "#FFFBF2";
+    ctx.fill();
+    ctx.strokeStyle = "#2B2120";
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    // Brand badge pill (top-left)
+    const brandText = "BAO CHESS " + CONFIG.version.toUpperCase();
+    ctx.font = "700 12px \"Source Code Pro\", ui-monospace, monospace";
+    const brandW = Math.max(124, ctx.measureText(brandText).width + 28);
+    drawRoundRect(ctx, 44, 42, brandW, 28, 14);
+    ctx.fillStyle = "#F6EAD7";
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = "#2B2120";
+    ctx.stroke();
+
+    ctx.fillStyle = "#2B2120";
+    ctx.textBaseline = "middle";
+    ctx.textAlign = "center";
+    ctx.fillText(brandText, 44 + brandW / 2, 56);
+    ctx.textAlign = "left";
+
+    // Right subtitle
+    ctx.fillStyle = "#5A4947";
+    ctx.font = "600 12px \"Commissioner\", \"Inter\", system-ui, sans-serif";
+    ctx.textAlign = "right";
+    ctx.fillText("Evolved by Stitch Loop", 556, 56);
+    ctx.textAlign = "left";
+
+    // Bao mood vector
+    drawBaoOnCanvas(ctx, 44, 86, 106, mood);
+
+    // Match title
+    ctx.fillStyle = "#2B2120";
+    ctx.font = "800 25px \"Nunito\", \"Segoe UI\", system-ui, sans-serif";
+    const titleLines = wrapCanvasText(ctx, title, 388, 2);
+    titleLines.forEach(function (line, idx) {
+      ctx.fillText(line, 164, 114 + idx * 28);
+    });
+
+    // Diagnosis pill (#FFD166)
+    const diagY = titleLines.length > 1 ? 156 : 138;
+    ctx.font = "800 13px \"Nunito\", \"Segoe UI\", system-ui, sans-serif";
+    const diagW = Math.min(388, Math.max(120, ctx.measureText(diagnosis).width + 32));
+    drawRoundRect(ctx, 164, diagY + 2, diagW, 30, 15);
+    ctx.fillStyle = "#2B2120";
+    ctx.fill();
+    drawRoundRect(ctx, 164, diagY, diagW, 30, 15);
+    ctx.fillStyle = "#FFD166";
+    ctx.fill();
+    ctx.strokeStyle = "#2B2120";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.fillStyle = "#2B2120";
+    ctx.fillText(diagnosis, 180, diagY + 15);
+
+    // Quote box (#F6EAD7)
+    drawRoundRect(ctx, 44, 206, 512, 74, 14);
+    ctx.fillStyle = "#F6EAD7";
+    ctx.fill();
+    ctx.strokeStyle = "#2B2120";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.fillStyle = "#2B2120";
+    ctx.font = "italic 600 15px \"Commissioner\", \"Inter\", system-ui, sans-serif";
+    const quoteLines = wrapCanvasText(ctx, quote, 480, 3);
+    const quoteStartY = 243 - ((quoteLines.length - 1) * 20) / 2;
+    quoteLines.forEach(function (line, idx) {
+      ctx.fillText(line, 60, quoteStartY + idx * 20);
+    });
+
+    // Bottom stat pills (Final SAN move, Move count, Bao dignity)
+    const pills = [
+      { label: "Final move: " + finalSan, fill: "#F6EAD7" },
+      { label: "Moves: " + moveCount, fill: "#B7CEB5" },
+      { label: "Bao dignity: " + dignity + "%", fill: "#FF8599" }
+    ];
+    const pillGap = 10;
+    const pillW = (512 - pillGap * 2) / 3;
+    pills.forEach(function (pill, idx) {
+      const px = 44 + idx * (pillW + pillGap);
+      const py = 294;
+      drawRoundRect(ctx, px, py + 2, pillW, 32, 16);
+      ctx.fillStyle = "#2B2120";
+      ctx.fill();
+      drawRoundRect(ctx, px, py, pillW, 32, 16);
+      ctx.fillStyle = pill.fill;
+      ctx.fill();
+      ctx.strokeStyle = "#2B2120";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      ctx.fillStyle = "#2B2120";
+      ctx.font = "700 12px \"Source Code Pro\", ui-monospace, monospace";
+      ctx.textAlign = "center";
+      ctx.fillText(pill.label, px + pillW / 2, py + 16);
+    });
+
+    // Canonical URL footer
+    ctx.fillStyle = "#5A4947";
+    ctx.font = "600 11px \"Source Code Pro\", ui-monospace, monospace";
+    ctx.textAlign = "center";
+    ctx.fillText(gameUrl, logicalW / 2, 348);
+    ctx.textAlign = "left";
+
+    return canvas;
+  }
+
+  function downloadRoastCardPng() {
+    const canvas = renderRoastCardCanvas();
+    if (!canvas) {
+      showToast("Could not render PNG card in this browser.");
+      return;
+    }
+    try {
+      const dataUrl = canvas.toDataURL("image/png");
+      const link = document.createElement("a");
+      link.href = dataUrl;
+      link.download = "bao-chess-roast-" + CONFIG.version + ".png";
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+
+      const label = document.getElementById("download-png-label");
+      if (label) {
+        label.textContent = "Downloaded PNG!";
+        window.setTimeout(function () { label.textContent = "Download PNG Card"; }, 1800);
+      }
+    } catch (_e) {
+      showToast("Could not export PNG card in this browser.");
     }
   }
 
@@ -1864,6 +2401,10 @@
     document.getElementById("chessboard").addEventListener("click", handleSquareClick);
     document.getElementById("btn-new-game").addEventListener("click", startNewGame);
     document.getElementById("btn-rage-quit").addEventListener("click", function () {
+      if (game.over) {
+        showToast("Match already ended. Click Play Rematch to start a new game.");
+        return;
+      }
       if (game.moveLog.length === 0) {
         setBaoSpeech("You haven't even moved yet and you're already resetting?", "smug");
         showToast("Make at least 1 move to unlock a certified Rage-Quit.");
@@ -1872,9 +2413,16 @@
       endMatch("ragequit");
     });
 
+    document.getElementById("btn-view-roast").addEventListener("click", function () {
+      if (game.over) openRoastModal(game.outcome || "win");
+    });
+    document.getElementById("btn-post-rematch").addEventListener("click", startNewGame);
+
     document.getElementById("btn-changelog").addEventListener("click", function () { renderInfoModal("changelog"); });
     document.getElementById("btn-feedback-nav").addEventListener("click", function () { renderInfoModal("queue"); });
-    document.getElementById("btn-open-feedback-side").addEventListener("click", function () { openRoastModal("mid-game"); });
+    document.getElementById("btn-open-feedback-side").addEventListener("click", function () {
+      openRoastModal(game.over ? (game.outcome || "win") : "mid-game");
+    });
 
     document.getElementById("btn-close-roast").addEventListener("click", closeRoastModal);
     document.getElementById("btn-play-rematch").addEventListener("click", function () {
@@ -1882,6 +2430,7 @@
       else closeRoastModal();
     });
     document.getElementById("btn-copy-share").addEventListener("click", copyShareCard);
+    document.getElementById("btn-download-png").addEventListener("click", downloadRoastCardPng);
     document.getElementById("feedback-form").addEventListener("submit", handleFeedbackSubmit);
 
     const pulseBtns = document.querySelectorAll(".pulse-pill");
@@ -1924,7 +2473,7 @@
     document.getElementById("tab-loop-queue").addEventListener("click", function () { switchInfoTab("queue"); });
     document.getElementById("btn-quick-feedback").addEventListener("click", function () {
       document.getElementById("info-modal-backdrop").classList.add("is-hidden");
-      openRoastModal("mid-game");
+      openRoastModal(game.over ? (game.outcome || "win") : "mid-game");
     });
     document.getElementById("btn-copy-loop-report").addEventListener("click", function () {
       const md = buildLoopBatchMarkdown();
@@ -1949,6 +2498,7 @@
   });
   renderMoveLog();
   renderBoard();
+  renderPostGameBar();
   renderTelemetry();
   armStallTimer();
 })();

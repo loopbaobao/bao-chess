@@ -522,6 +522,35 @@ body {
   user-select: none;
 }
 
+/* Persistent Post-Game Action Bar */
+.post-game-bar {
+  width: 100%;
+  max-width: 472px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 16px;
+  background: var(--surface-low);
+  border: 2px solid var(--outline);
+}
+
+.post-game-summary {
+  font-family: var(--font-head);
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--on-surface);
+}
+
+.post-game-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
 /* Move Log Sidebar */
 .sidebar-column {
   display: flex;
@@ -780,6 +809,53 @@ body {
   font-size: 15px;
   font-style: italic;
   color: var(--on-surface-variant);
+}
+
+.roast-share-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.share-fallback-box {
+  width: 100%;
+  margin-top: 6px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--surface-low);
+  border: 2px solid var(--outline);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: left;
+}
+
+.share-fallback-label {
+  font-family: var(--font-head);
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--on-surface);
+}
+
+.share-fallback-textarea {
+  width: 100%;
+  border-radius: 10px;
+  background: var(--card-white);
+  border: 2px solid var(--outline);
+  padding: 8px 10px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--on-surface);
+  resize: none;
+}
+
+.roast-primary-action {
+  display: flex;
+  flex-direction: column;
 }
 
 /* 1-Tap Product Pulse */
@@ -1087,8 +1163,25 @@ body {
   .modal-card {
     padding: 20px;
   }
+  .post-game-bar {
+    flex-direction: column;
+    align-items: stretch;
+    text-align: center;
+  }
+  .post-game-actions {
+    width: 100%;
+  }
+  .post-game-actions > button {
+    flex: 1;
+  }
+  .roast-share-actions {
+    width: 100%;
+  }
+  .roast-share-actions > button {
+    flex: 1;
+  }
   .modal-footer {
-    flex-direction: column-reverse;
+    flex-direction: column;
   }
   .modal-footer > button {
     width: 100%;

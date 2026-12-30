@@ -4,7 +4,17 @@ Watch **Bao the Overconfident Bot** evolve from a barebones `v0.1` into a genuin
 
 ---
 
-## `v0.3` — Accessible Pawn Promotion Piece Picker *(Current)*
+## `v0.4` — Delayed Post-Game Bar, Promoted Rematch & PNG Roast Card *(Current)*
+- **Triggered by:** Post-game flow friction (Roast Card covering the final move before paint, demoted Rematch button on desktop/mobile, no way to reopen a closed Roast Card, and plain 5-line share text with no image or clipboard fallback).
+- **What's upgraded:**
+  - **1.2-second final-move reveal:** Checkmate, stalemate, and insufficient material now render the final piece move and SAN Move Log immediately, pause 1.2 seconds so you can see the finish, and then open the Roast Card (cancelling cleanly if you start a new game).
+  - **Persistent post-game bar & cached Roast Card:** Closing the modal reveals a compact post-game bar under the board with **View Roast Card** and **Play Rematch**, restoring the exact saved diagnosis, mood, and quote on reopen.
+  - **Promoted primary Play Rematch:** Moved **Play Rematch** to the top primary coral CTA above feedback controls on both desktop and mobile (`<=600px`).
+  - **2x PNG Roast Card & reliable text copy:** Added a zero-dependency Canvas 2D **Download PNG Card** button in Stitch Design tokens (`data:image/png` export) and upgraded **Copy Share Card** with the final SAN move, canonical game URL, `execCommand("copy")` fallback, and an inline selectable copy box.
+
+---
+
+## `v0.3` — Accessible Pawn Promotion Piece Picker
 - **Triggered by:** Player promotion UX gap (pawns auto-promoted to Queen without a piece choice or promotion square cue).
 - **What's upgraded:**
   - Added an accessible, CSP-safe pawn promotion picker modal letting players choose **Queen**, **Rook**, **Bishop**, or **Knight** on quiet pushes and captures, with **Cancel**, backdrop click, and **Escape** dismissal.

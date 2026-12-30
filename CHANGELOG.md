@@ -4,7 +4,17 @@ Watch **Bao the Overconfident Bot** evolve from a barebones `v0.1` into a genuin
 
 ---
 
-## `v0.3` — Accessible Pawn Promotion Piece Picker *(Current)*
+## `v0.4` — Active Match Persistence & Boot Restore *(Current)*
+- **Triggered by:** Mid-game page reload losing active board state and move history while lifetime telemetry persisted.
+- **What's upgraded:**
+  - Added validated `localStorage` match persistence under `bao_chess_match_v1` (separate from `bao_chess_telemetry_v1`), saving board position, turn, castling rights, en passant target, last move highlight, move log, and match stats after every White and Black move.
+  - Restored valid active matches automatically on page boot with a non-blocking resume toast, automatically resuming Bao's turn if the page reloaded while Black was thinking.
+  - Validated all restored fields (board dimensions, piece codes, single kings, castling flags, coordinates, move log entries, and non-terminal legal state) with safe fallback to a fresh board on corrupted or finished snapshots.
+  - Cleared saved match state automatically on match completion, rage-quit, and New Game resets without affecting lifetime telemetry.
+
+---
+
+## `v0.3` — Accessible Pawn Promotion Piece Picker
 - **Triggered by:** Player promotion UX gap (pawns auto-promoted to Queen without a piece choice or promotion square cue).
 - **What's upgraded:**
   - Added an accessible, CSP-safe pawn promotion picker modal letting players choose **Queen**, **Rook**, **Bishop**, or **Knight** on quiet pushes and captures, with **Cancel**, backdrop click, and **Escape** dismissal.

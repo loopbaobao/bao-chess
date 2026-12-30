@@ -4,7 +4,17 @@ Watch **Bao the Overconfident Bot** evolve from a barebones `v0.1` into a genuin
 
 ---
 
-## `v0.3` — Accessible Pawn Promotion Piece Picker *(Current)*
+## `v0.4` — Standard Draw Rules, Endgame Reveal Delay & Explicit End Reasons *(Current)*
+- **Triggered by:** Endgame friction where unwinnable positions never drew (threefold repetition, 50-move rule, same-color `K+B vs K+B`), the post-game roast modal immediately blurred the final board move, and endgame titles/status pills omitted the exact finish reason.
+- **What's upgraded:**
+  - Added full **threefold repetition** detection (encoding board layout, side to move, castling rights, and legal en passant availability), **50-move rule** (`halfmoveClock >= 100`), and **same-color `K+B vs K+B`** insufficient material detection.
+  - Rendered the final board and Move Log before scheduling the post-game roast modal with a **650ms reveal delay** for board-ending outcomes (while keeping rage-quit immediate and cancelling stale timers on **New Game**).
+  - Displayed explicit end reasons (`Checkmate`, `Stalemate`, `Threefold Repetition`, `50-Move Rule`, `Insufficient Material`, `Rage-Quit`) in `#roast-modal-title`, `#turn-status-pill`, and `#bao-status-pill`.
+  - Guarded `Reset / Rage-Quit` once a match has ended so clicking it during the 650ms reveal window cannot overwrite the finished result.
+
+---
+
+## `v0.3` — Accessible Pawn Promotion Piece Picker
 - **Triggered by:** Player promotion UX gap (pawns auto-promoted to Queen without a piece choice or promotion square cue).
 - **What's upgraded:**
   - Added an accessible, CSP-safe pawn promotion picker modal letting players choose **Queen**, **Rook**, **Bishop**, or **Knight** on quiet pushes and captures, with **Cancel**, backdrop click, and **Escape** dismissal.

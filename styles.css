@@ -413,6 +413,7 @@ body {
   align-items: center;
   justify-content: center;
   cursor: pointer;
+  touch-action: manipulation;
   transition: filter 100ms ease-out;
 }
 .sq:hover {
@@ -1069,14 +1070,118 @@ body {
 
 @media (max-width: 600px) {
   .page-shell {
-    padding: 14px 14px 20px;
+    padding: 6px 2px 16px;
+    justify-content: flex-start;
+    gap: 6px;
+  }
+  .top-header {
+    padding: 0 4px;
+    gap: 6px;
+  }
+  .brand-group {
+    width: 100%;
+    flex-wrap: nowrap;
+    gap: 6px;
+    min-width: 0;
+  }
+  .brand-mark {
+    width: 28px;
+    height: 28px;
+  }
+  .brand-svg {
+    width: 20px;
+    height: 20px;
+  }
+  .brand-title {
+    font-size: 16px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .version-pill {
+    padding: 2px 8px;
+    font-size: 10.5px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
+  }
+  .header-nav {
+    width: 100%;
+    flex-wrap: nowrap;
+    justify-content: space-between;
+    gap: 4px;
+  }
+  .header-nav .btn-ghost,
+  .header-nav .btn-secondary {
+    padding: 4px 8px;
+    font-size: 12px;
+    gap: 4px;
+    white-space: nowrap;
+  }
+  .header-nav .btn-secondary {
+    padding: 4px 10px;
+  }
+  .header-nav .inline-badge {
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    font-size: 10px;
+  }
+  .main-workspace {
+    width: 100%;
+    gap: 8px;
+    margin: 0;
   }
   .bao-banner {
-    flex-direction: column;
-    text-align: center;
+    flex-direction: row;
+    align-items: center;
+    text-align: left;
+    gap: 10px;
+    padding: 0 4px;
+  }
+  .bao-avatar-slot {
+    width: 48px;
+    height: 48px;
+  }
+  .speech-bubble {
+    min-width: 0;
+    padding: 8px 10px;
+    border-radius: 14px;
   }
   .speech-tail {
-    display: none;
+    width: 10px;
+    height: 10px;
+    left: -6px;
+  }
+  .speech-text {
+    font-size: 12px;
+    line-height: 1.35;
+  }
+  .board-layout {
+    gap: 14px;
+  }
+  .board-column {
+    width: 100%;
+    gap: 6px;
+  }
+  .player-strip {
+    padding: 0 6px;
+  }
+  .player-name {
+    font-size: 14px;
+  }
+  .status-pill {
+    padding: 2px 8px;
+    font-size: 11px;
+  }
+  .board-frame {
+    padding: 2px;
+    border-radius: 16px;
+  }
+  .sidebar-column,
+  .telemetry-footer {
+    padding-left: 4px;
+    padding-right: 4px;
   }
   .pulse-grid {
     grid-template-columns: repeat(2, 1fr);

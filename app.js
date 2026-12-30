@@ -1,5 +1,5 @@
 /* ============================================================================
- * BAO CHESS v0.3 — Playable Chess + Bao-Bot + Petty Telemetry + Stitch Loop Pipe
+ * BAO CHESS v0.4 — Playable Chess + Bao-Bot + Petty Telemetry + Stitch Loop Pipe
  * Designed in Stitch Design. Zero external dependencies. Strict CSP-compliant.
  * ============================================================================ */
 
@@ -8,7 +8,7 @@
 
   /* 1. CONFIGURATION — Replace YOUR_USERNAME with your GitHub username! */
   const CONFIG = {
-    version: "v0.3",
+    version: "v0.4",
     githubRepo: "loopbaobao/bao-chess",
     storageKey: "bao_chess_telemetry_v1",
     maxNoteLength: 500,
@@ -17,6 +17,12 @@
 
   /* 2. CHANGELOG (Stitch Loop appends a summary here & in CHANGELOG.md on every PR!) */
   const CHANGELOG = [
+    {
+      version: "v0.4",
+      date: "Upgrade 3",
+      signal: "Mobile board clipping, below-fold turn pill & small tap targets",
+      summary: "Compacted the mobile header and kept Bao's banner horizontal with a 48px avatar so the full 8x8 board (including Rank 1) and turn status pill fit above the fold on 360-390px screens, expanded board square tap targets, and added touch-action: manipulation."
+    },
     {
       version: "v0.3",
       date: "Upgrade 2",

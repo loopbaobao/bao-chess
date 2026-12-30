@@ -4,7 +4,17 @@ Watch **Bao the Overconfident Bot** evolve from a barebones `v0.1` into a genuin
 
 ---
 
-## `v0.3` — Accessible Pawn Promotion Piece Picker *(Current)*
+## `v0.4` — Compact Mobile Header, Slim Bao Banner & Above-the-Fold Board *(Current)*
+- **Triggered by:** Mobile layout audit on 360x740, 375x667, and 390x844 viewports showing a wrapped 181px header and stacked 240px Bao banner clipping Rank 1, pushing `#turn-status-pill` below the fold, and shrinking square tap targets with `touch-action: auto`.
+- **What's upgraded:**
+  - Compacted `.top-header` on mobile (`<= 600px`) into a tight two-row layout keeping `Changelog`, `Give Feedback`, and `New Game` directly clickable without wrapping or horizontal overflow.
+  - Kept `.bao-banner` horizontal (`flex-direction: row`) on mobile with a 48x48px avatar and slim speech bubble padding so the full 8x8 board (including Rank 1) and `#turn-status-pill` stay above the fold.
+  - Trimmed mobile shell and board frame padding so board squares reach at least 44px on 375-390px screens and 43px on 360px screens while preserving desktop 56px squares.
+  - Added `touch-action: manipulation` to `.sq` buttons to prevent double-tap browser zoom delays during rapid play.
+
+---
+
+## `v0.3` — Accessible Pawn Promotion Piece Picker
 - **Triggered by:** Player promotion UX gap (pawns auto-promoted to Queen without a piece choice or promotion square cue).
 - **What's upgraded:**
   - Added an accessible, CSP-safe pawn promotion picker modal letting players choose **Queen**, **Rook**, **Bishop**, or **Knight** on quiet pushes and captures, with **Cancel**, backdrop click, and **Escape** dismissal.

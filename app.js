@@ -1,5 +1,5 @@
 /* ============================================================================
- * BAO CHESS v0.3 — Playable Chess + Bao-Bot + Petty Telemetry + Stitch Loop Pipe
+ * BAO CHESS v0.4 — Playable Chess + Bao-Bot + Petty Telemetry + Stitch Loop Pipe
  * Designed in Stitch Design. Zero external dependencies. Strict CSP-compliant.
  * ============================================================================ */
 
@@ -8,7 +8,7 @@
 
   /* 1. CONFIGURATION — Replace YOUR_USERNAME with your GitHub username! */
   const CONFIG = {
-    version: "v0.3",
+    version: "v0.4",
     githubRepo: "loopbaobao/bao-chess",
     storageKey: "bao_chess_telemetry_v1",
     maxNoteLength: 500,
@@ -17,6 +17,12 @@
 
   /* 2. CHANGELOG (Stitch Loop appends a summary here & in CHANGELOG.md on every PR!) */
   const CHANGELOG = [
+    {
+      version: "v0.4",
+      date: "Upgrade 3",
+      signal: "Draw rules, endgame board reveal & explicit end reasons",
+      summary: "Added standard chess draw detection (threefold repetition with castling/legal en passant rights, 50-move rule, and same-color K+B vs K+B insufficient material), a 650ms board reveal delay before the post-game modal blurs the board, and explicit end-reason labels in the roast modal and status pills."
+    },
     {
       version: "v0.3",
       date: "Upgrade 2",
@@ -626,12 +632,50 @@
     for (let r = 0; r < 8; r++) {
       for (let c = 0; c < 8; c++) {
         const p = board[r][c];
-        if (p && p[1] !== "k") pieces.push(p[1]);
+        if (p && p[1] !== "k") {
+          pieces.push({ color: p[0], type: p[1], squareColor: (r + c) % 2 });
+        }
       }
     }
     if (pieces.length === 0) return true;
-    if (pieces.length === 1 && (pieces[0] === "n" || pieces[0] === "b")) return true;
+    if (pieces.length === 1 && (pieces[0].type === "n" || pieces[0].type === "b")) return true;
+    if (
+      pieces.length === 2 &&
+      pieces[0].type === "b" &&
+      pieces[1].type === "b" &&
+      pieces[0].color !== pieces[1].color &&
+      pieces[0].squareColor === pieces[1].squareColor
+    ) {
+      return true;
+    }
     return false;
+  }
+
+  function getPositionKey(board, turn, castling, epTarget, legalMoves) {
+    const rows = [];
+    for (let r = 0; r < 8; r++) {
+      let rowStr = "";
+      for (let c = 0; c < 8; c++) {
+        rowStr += board[r][c] || ".";
+      }
+      rows.push(rowStr);
+    }
+    const castleKey =
+      (castling.wK ? "K" : "") +
+      (castling.wQ ? "Q" : "") +
+      (castling.bK ? "k" : "") +
+      (castling.bQ ? "q" : "") || "-";
+
+    let epKey = "-";
+    if (epTarget) {
+      const movesToCheck = Array.isArray(legalMoves)
+        ? legalMoves
+        : generateLegalMoves(board, turn, castling, epTarget);
+      if (movesToCheck.some(function (m) { return Boolean(m.enPassant); })) {
+        epKey = sqName(epTarget.r, epTarget.c);
+      }
+    }
+    return rows.join("/") + " " + turn + " " + castleKey + " " + epKey;
   }
 
   function formatSan(board, move, nextBoard, nextOppMoves, oppColor) {
@@ -709,6 +753,7 @@
     LIFECYCLE: 4
   };
   const SPEECH_HOLD_MS = 1200;
+  const ROAST_MODAL_DELAY_MS = 650;
   const QUIET_MOVE_CHANCE = 0.25;
   const QUIET_MOVE_COOLDOWN = 3;
   const VALID_OUTCOMES = { win: true, loss: true, draw: true, ragequit: true };
@@ -718,12 +763,15 @@
     turn: "w",
     castling: { wK: true, wQ: true, bK: true, bQ: true },
     epTarget: null,
+    halfmoveClock: 0,
+    positionCounts: Object.create(null),
     selected: null,
     legalFromSelected: [],
     lastMove: null,
     moveLog: [], // array of { num, white, black }
     over: false,
     outcome: null, // "win" | "loss" | "draw" | "ragequit"
+    endReason: null,
     lastDiagnosis: null,
     baoMood: "deadpan",
     playerPawnsLost: 0,
@@ -736,6 +784,7 @@
     lastTurnTimestamp: Date.now(),
     stallTimer: null,
     botTimer: null,
+    roastTimer: null,
     pendingPromotion: null,
     promoReturnFocus: null,
     selectedPulse: "fun",
@@ -1138,10 +1187,33 @@
     const turnPill = document.getElementById("turn-status-pill");
     const baoPill = document.getElementById("bao-status-pill");
     if (game.over) {
-      turnPill.className = "status-pill status-neutral";
-      turnPill.textContent = "Match ended";
-      baoPill.className = "status-pill status-neutral";
-      baoPill.textContent = "logging signals";
+      const reasonLabel = game.endReason || "Match ended";
+      if (game.outcome === "win") {
+        turnPill.className = "status-pill status-active";
+        turnPill.textContent = "Won · " + reasonLabel;
+        baoPill.className = "status-pill status-danger";
+        baoPill.textContent = "Lost · " + reasonLabel;
+      } else if (game.outcome === "loss") {
+        turnPill.className = "status-pill status-danger";
+        turnPill.textContent = "Lost · " + reasonLabel;
+        baoPill.className = "status-pill status-active";
+        baoPill.textContent = "Won · " + reasonLabel;
+      } else if (game.outcome === "draw") {
+        turnPill.className = "status-pill status-neutral";
+        turnPill.textContent = "Draw · " + reasonLabel;
+        baoPill.className = "status-pill status-neutral";
+        baoPill.textContent = "Draw · " + reasonLabel;
+      } else if (game.outcome === "ragequit") {
+        turnPill.className = "status-pill status-neutral";
+        turnPill.textContent = reasonLabel;
+        baoPill.className = "status-pill status-active";
+        baoPill.textContent = "Won · " + reasonLabel;
+      } else {
+        turnPill.className = "status-pill status-neutral";
+        turnPill.textContent = reasonLabel;
+        baoPill.className = "status-pill status-neutral";
+        baoPill.textContent = reasonLabel;
+      }
     } else if (game.turn === "w") {
       turnPill.className = whiteInCheck ? "status-pill status-danger" : "status-pill status-active";
       turnPill.textContent = whiteInCheck ? "Check!" : "Your turn";
@@ -1161,6 +1233,20 @@
       window.clearTimeout(game.stallTimer);
       game.stallTimer = null;
     }
+  }
+
+  function clearRoastTimer() {
+    if (game.roastTimer) {
+      window.clearTimeout(game.roastTimer);
+      game.roastTimer = null;
+    }
+  }
+
+  function recordPosition(board, turn, castling, epTarget, legalMoves) {
+    const key = getPositionKey(board, turn, castling, epTarget, legalMoves);
+    const count = (game.positionCounts[key] || 0) + 1;
+    game.positionCounts[key] = count;
+    return count;
   }
 
   function armStallTimer() {
@@ -1221,26 +1307,44 @@
       if (game.moveLog.length) game.moveLog[game.moveLog.length - 1].black = san;
     }
 
+    // Update halfmove clock and position repetition counts
+    if (movedPiece[1] === "p" || move.capture) {
+      game.halfmoveClock = 0;
+    } else {
+      game.halfmoveClock += 1;
+    }
+    const posCount = recordPosition(nextBoard, opp, game.castling, nextEp, oppMoves);
+
     // Check game end
+    let endOutcome = null;
+    let endReason = null;
     if (oppMoves.length === 0) {
-      clearStallTimer();
-      game.over = true;
       if (oppInCheck) {
-        endMatch(color === "w" ? "win" : "loss");
+        endOutcome = color === "w" ? "win" : "loss";
+        endReason = "Checkmate";
       } else {
-        endMatch("draw");
+        endOutcome = "draw";
+        endReason = "Stalemate";
       }
-      renderMoveLog();
-      renderBoard();
-      return;
+    } else if (isInsufficientMaterial(nextBoard)) {
+      endOutcome = "draw";
+      endReason = "Insufficient Material";
+    } else if (game.halfmoveClock >= 100) {
+      endOutcome = "draw";
+      endReason = "50-Move Rule";
+    } else if (posCount >= 3) {
+      endOutcome = "draw";
+      endReason = "Threefold Repetition";
     }
 
-    if (isInsufficientMaterial(nextBoard)) {
+    if (endOutcome) {
       clearStallTimer();
       game.over = true;
-      endMatch("draw");
+      game.outcome = endOutcome;
+      game.endReason = endReason;
       renderMoveLog();
       renderBoard();
+      endMatch(endOutcome, endReason);
       return;
     }
 
@@ -1464,10 +1568,13 @@
     return { text: pickDialogueLine("rematchGeneral"), mood: "deadpan" };
   }
 
-  function endMatch(outcome) {
+  function endMatch(outcome, reason) {
     closePromotionPicker(false);
+    clearRoastTimer();
+    const resolvedReason = reason || (outcome === "ragequit" ? "Rage-Quit" : null);
     game.over = true;
     game.outcome = outcome;
+    game.endReason = resolvedReason;
     clearStallTimer();
     clearPendingSpeech();
     if (game.botTimer) window.clearTimeout(game.botTimer);
@@ -1516,11 +1623,22 @@
 
     renderTelemetry();
     saveTelemetry();
-    openRoastModal(outcome);
+
+    if (outcome === "ragequit") {
+      renderBoard();
+      openRoastModal(outcome, resolvedReason);
+    } else {
+      game.roastTimer = window.setTimeout(function () {
+        game.roastTimer = null;
+        if (!game.over || game.outcome !== outcome) return;
+        openRoastModal(outcome, resolvedReason);
+      }, ROAST_MODAL_DELAY_MS);
+    }
   }
 
   function startNewGame() {
     closePromotionPicker(false);
+    clearRoastTimer();
     clearStallTimer();
     clearPendingSpeech();
     if (game.botTimer) window.clearTimeout(game.botTimer);
@@ -1528,12 +1646,16 @@
     game.turn = "w";
     game.castling = { wK: true, wQ: true, bK: true, bQ: true };
     game.epTarget = null;
+    game.halfmoveClock = 0;
+    game.positionCounts = Object.create(null);
+    recordPosition(game.board, game.turn, game.castling, game.epTarget);
     game.selected = null;
     game.legalFromSelected = [];
     game.lastMove = null;
     game.moveLog = [];
     game.over = false;
     game.outcome = null;
+    game.endReason = null;
     game.lastDiagnosis = null;
     game.playerPawnsLost = 0;
     game.playerCaptures = 0;
@@ -1556,12 +1678,14 @@
   }
 
   /* 10. MODALS: POST-GAME ROAST + 1-TAP PULSE + CUSTOM FEEDBACK + CHANGELOG */
-  function openRoastModal(mode) {
+  function openRoastModal(mode, reason) {
+    clearRoastTimer();
     const titleEl = document.getElementById("roast-modal-title");
     const diagEl = document.getElementById("roast-diagnosis");
     const quoteEl = document.getElementById("roast-quote");
     const baoSlot = document.getElementById("roast-bao-slot");
     const rematchBtn = document.getElementById("btn-play-rematch");
+    const endReason = reason || game.endReason;
 
     if (mode === "mid-game") {
       titleEl.textContent = "Help Stitch Loop Upgrade Bao";
@@ -1570,19 +1694,19 @@
       baoSlot.replaceChildren(buildBaoSvg("deadpan"));
       rematchBtn.textContent = "Back to Board";
     } else if (mode === "win") {
-      titleEl.textContent = "You Beat Bao " + CONFIG.version + "!";
+      titleEl.textContent = "You Beat Bao " + CONFIG.version + "!" + (endReason ? " · " + endReason : "");
       diagEl.textContent = game.lastDiagnosis || diagnosePlaystyle("win");
       quoteEl.textContent = "\"" + pickDialogueLine("excusesWin") + "\"";
       baoSlot.replaceChildren(buildBaoSvg("flustered"));
       rematchBtn.textContent = "Play Rematch";
     } else if (mode === "loss") {
-      titleEl.textContent = "Bao " + CONFIG.version + " Beat You!";
+      titleEl.textContent = "Bao " + CONFIG.version + " Beat You!" + (endReason ? " · " + endReason : "");
       diagEl.textContent = game.lastDiagnosis || diagnosePlaystyle("loss");
       quoteEl.textContent = "\"" + pickDialogueLine("excusesLoss") + "\"";
       baoSlot.replaceChildren(buildBaoSvg("smug"));
       rematchBtn.textContent = "Play Rematch";
     } else if (mode === "draw") {
-      titleEl.textContent = "Draw vs. Bao " + CONFIG.version;
+      titleEl.textContent = endReason ? "Draw · " + endReason : "Draw vs. Bao " + CONFIG.version;
       diagEl.textContent = game.lastDiagnosis || diagnosePlaystyle("draw");
       quoteEl.textContent = "\"" + pickDialogueLine("excusesDraw") + "\"";
       baoSlot.replaceChildren(buildBaoSvg("deadpan"));
@@ -1864,12 +1988,13 @@
     document.getElementById("chessboard").addEventListener("click", handleSquareClick);
     document.getElementById("btn-new-game").addEventListener("click", startNewGame);
     document.getElementById("btn-rage-quit").addEventListener("click", function () {
+      if (game.over) return;
       if (game.moveLog.length === 0) {
         setBaoSpeech("You haven't even moved yet and you're already resetting?", "smug");
         showToast("Make at least 1 move to unlock a certified Rage-Quit.");
         return;
       }
-      endMatch("ragequit");
+      endMatch("ragequit", "Rage-Quit");
     });
 
     document.getElementById("btn-changelog").addEventListener("click", function () { renderInfoModal("changelog"); });
@@ -1940,6 +2065,7 @@
   }
 
   /* 12. BOOT */
+  recordPosition(game.board, game.turn, game.castling, game.epTarget);
   loadTelemetry();
   wireEvents();
   const initialOpening = pickOpeningSpeech();

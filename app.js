@@ -1,5 +1,5 @@
 /* ============================================================================
- * BAO CHESS v0.3 — Playable Chess + Bao-Bot + Petty Telemetry + Stitch Loop Pipe
+ * BAO CHESS v0.4 — Playable Chess + Bao-Bot + Petty Telemetry + Stitch Loop Pipe
  * Designed in Stitch Design. Zero external dependencies. Strict CSP-compliant.
  * ============================================================================ */
 
@@ -8,15 +8,22 @@
 
   /* 1. CONFIGURATION — Replace YOUR_USERNAME with your GitHub username! */
   const CONFIG = {
-    version: "v0.3",
+    version: "v0.4",
     githubRepo: "loopbaobao/bao-chess",
     storageKey: "bao_chess_telemetry_v1",
+    matchStorageKey: "bao_chess_match_v1",
     maxNoteLength: 500,
     maxStoredFeedback: 40
   };
 
   /* 2. CHANGELOG (Stitch Loop appends a summary here & in CHANGELOG.md on every PR!) */
   const CHANGELOG = [
+    {
+      version: "v0.4",
+      date: "Upgrade 3",
+      signal: "Active match lost on page reload",
+      summary: "Persisted validated active match state in localStorage (bao_chess_match_v1) on every move and restored it on boot, automatically resuming Bao's turn if reloaded while Black was thinking and clearing saved state on match end or reset."
+    },
     {
       version: "v0.3",
       date: "Upgrade 2",
@@ -871,6 +878,254 @@
     } catch (_e) {}
   }
 
+  const VALID_PIECES = {
+    wp: true, wn: true, wb: true, wr: true, wq: true, wk: true,
+    bp: true, bn: true, bb: true, br: true, bq: true, bk: true
+  };
+
+  function isValidCoord(v) {
+    return typeof v === "number" && Number.isInteger(v) && v >= 0 && v < 8;
+  }
+
+  function isNonNegInt(v) {
+    return typeof v === "number" && Number.isInteger(v) && v >= 0;
+  }
+
+  function clearMatchState() {
+    try {
+      window.localStorage.removeItem(CONFIG.matchStorageKey);
+    } catch (_e) {}
+  }
+
+  function saveMatchState() {
+    if (game.over || game.moveLog.length === 0) return;
+    try {
+      const payload = {
+        board: cloneBoard(game.board),
+        turn: game.turn,
+        castling: {
+          wK: Boolean(game.castling.wK),
+          wQ: Boolean(game.castling.wQ),
+          bK: Boolean(game.castling.bK),
+          bQ: Boolean(game.castling.bQ)
+        },
+        epTarget: game.epTarget ? { r: game.epTarget.r, c: game.epTarget.c } : null,
+        lastMove: game.lastMove ? {
+          fr: game.lastMove.fr,
+          fc: game.lastMove.fc,
+          tr: game.lastMove.tr,
+          tc: game.lastMove.tc
+        } : null,
+        moveLog: game.moveLog.map(function (row) {
+          return { num: row.num, white: row.white, black: row.black };
+        }),
+        playerPawnsLost: game.playerPawnsLost,
+        playerCaptures: game.playerCaptures,
+        baoCaptures: game.baoCaptures,
+        playerChecksGiven: game.playerChecksGiven,
+        playerCastled: game.playerCastled,
+        playerPromotions: game.playerPromotions,
+        moveTimes: game.moveTimes.slice()
+      };
+      window.localStorage.setItem(CONFIG.matchStorageKey, JSON.stringify(payload));
+    } catch (_e) {}
+  }
+
+  function loadMatchState() {
+    let raw = null;
+    try {
+      raw = window.localStorage.getItem(CONFIG.matchStorageKey);
+    } catch (_e) {
+      return false;
+    }
+    if (!raw) return false;
+
+    let parsed = null;
+    try {
+      parsed = JSON.parse(raw);
+    } catch (_e) {
+      clearMatchState();
+      return false;
+    }
+
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      clearMatchState();
+      return false;
+    }
+
+    // Validate 8x8 board and piece codes (must contain exactly one wk and one bk)
+    if (!Array.isArray(parsed.board) || parsed.board.length !== 8) {
+      clearMatchState();
+      return false;
+    }
+    let wkCount = 0;
+    let bkCount = 0;
+    const cleanBoard = [];
+    for (let r = 0; r < 8; r++) {
+      const row = parsed.board[r];
+      if (!Array.isArray(row) || row.length !== 8) {
+        clearMatchState();
+        return false;
+      }
+      const cleanRow = [];
+      for (let c = 0; c < 8; c++) {
+        const cell = row[c];
+        if (typeof cell !== "string" || (cell !== "" && !VALID_PIECES[cell])) {
+          clearMatchState();
+          return false;
+        }
+        if (cell === "wk") wkCount += 1;
+        if (cell === "bk") bkCount += 1;
+        cleanRow.push(cell);
+      }
+      cleanBoard.push(cleanRow);
+    }
+    if (wkCount !== 1 || bkCount !== 1) {
+      clearMatchState();
+      return false;
+    }
+
+    // Validate turn
+    if (parsed.turn !== "w" && parsed.turn !== "b") {
+      clearMatchState();
+      return false;
+    }
+
+    // Validate castling flags
+    if (!parsed.castling || typeof parsed.castling !== "object" || Array.isArray(parsed.castling) ||
+        typeof parsed.castling.wK !== "boolean" || typeof parsed.castling.wQ !== "boolean" ||
+        typeof parsed.castling.bK !== "boolean" || typeof parsed.castling.bQ !== "boolean") {
+      clearMatchState();
+      return false;
+    }
+    const cleanCastling = {
+      wK: parsed.castling.wK,
+      wQ: parsed.castling.wQ,
+      bK: parsed.castling.bK,
+      bQ: parsed.castling.bQ
+    };
+
+    // Validate epTarget
+    let cleanEpTarget = null;
+    if (parsed.epTarget !== null) {
+      if (!parsed.epTarget || typeof parsed.epTarget !== "object" || Array.isArray(parsed.epTarget) ||
+          !isValidCoord(parsed.epTarget.r) || !isValidCoord(parsed.epTarget.c)) {
+        clearMatchState();
+        return false;
+      }
+      cleanEpTarget = { r: parsed.epTarget.r, c: parsed.epTarget.c };
+    }
+
+    // Validate lastMove
+    let cleanLastMove = null;
+    if (parsed.lastMove !== null) {
+      if (!parsed.lastMove || typeof parsed.lastMove !== "object" || Array.isArray(parsed.lastMove) ||
+          !isValidCoord(parsed.lastMove.fr) || !isValidCoord(parsed.lastMove.fc) ||
+          !isValidCoord(parsed.lastMove.tr) || !isValidCoord(parsed.lastMove.tc)) {
+        clearMatchState();
+        return false;
+      }
+      cleanLastMove = {
+        fr: parsed.lastMove.fr,
+        fc: parsed.lastMove.fc,
+        tr: parsed.lastMove.tr,
+        tc: parsed.lastMove.tc
+      };
+    }
+
+    // Validate moveLog
+    if (!Array.isArray(parsed.moveLog) || parsed.moveLog.length === 0 || parsed.moveLog.length > 500) {
+      clearMatchState();
+      return false;
+    }
+    const cleanMoveLog = [];
+    for (let i = 0; i < parsed.moveLog.length; i++) {
+      const entry = parsed.moveLog[i];
+      if (!entry || typeof entry !== "object" || Array.isArray(entry) ||
+          entry.num !== i + 1 ||
+          typeof entry.white !== "string" || entry.white.trim().length === 0 || entry.white.length > 16 ||
+          typeof entry.black !== "string" || entry.black.length > 16) {
+        clearMatchState();
+        return false;
+      }
+      if (i < parsed.moveLog.length - 1 && entry.black.trim().length === 0) {
+        clearMatchState();
+        return false;
+      }
+      cleanMoveLog.push({ num: entry.num, white: entry.white.trim(), black: entry.black.trim() });
+    }
+
+    // Validate counters and moveTimes
+    if (!isNonNegInt(parsed.playerPawnsLost) || !isNonNegInt(parsed.playerCaptures) ||
+        !Array.isArray(parsed.moveTimes) || parsed.moveTimes.length > 1000) {
+      clearMatchState();
+      return false;
+    }
+    const cleanMoveTimes = [];
+    for (let i = 0; i < parsed.moveTimes.length; i++) {
+      const t = parsed.moveTimes[i];
+      if (typeof t !== "number" || !Number.isFinite(t) || t < 0) {
+        clearMatchState();
+        return false;
+      }
+      cleanMoveTimes.push(t);
+    }
+
+    // Validate optional v0.2+ diagnosis counters
+    let baoCaptures = 0;
+    if (parsed.baoCaptures !== undefined) {
+      if (!isNonNegInt(parsed.baoCaptures)) { clearMatchState(); return false; }
+      baoCaptures = parsed.baoCaptures;
+    }
+    let playerChecksGiven = 0;
+    if (parsed.playerChecksGiven !== undefined) {
+      if (!isNonNegInt(parsed.playerChecksGiven)) { clearMatchState(); return false; }
+      playerChecksGiven = parsed.playerChecksGiven;
+    }
+    let playerCastled = false;
+    if (parsed.playerCastled !== undefined) {
+      if (typeof parsed.playerCastled !== "boolean") { clearMatchState(); return false; }
+      playerCastled = parsed.playerCastled;
+    }
+    let playerPromotions = 0;
+    if (parsed.playerPromotions !== undefined) {
+      if (!isNonNegInt(parsed.playerPromotions)) { clearMatchState(); return false; }
+      playerPromotions = parsed.playerPromotions;
+    }
+
+    // Verify legal non-terminal chess state
+    const opp = parsed.turn === "w" ? "b" : "w";
+    if (inCheck(cleanBoard, opp) ||
+        isInsufficientMaterial(cleanBoard) ||
+        generateLegalMoves(cleanBoard, parsed.turn, cleanCastling, cleanEpTarget).length === 0) {
+      clearMatchState();
+      return false;
+    }
+
+    // Apply validated state to game
+    game.board = cleanBoard;
+    game.turn = parsed.turn;
+    game.castling = cleanCastling;
+    game.epTarget = cleanEpTarget;
+    game.lastMove = cleanLastMove;
+    game.moveLog = cleanMoveLog;
+    game.selected = null;
+    game.legalFromSelected = [];
+    game.over = false;
+    game.outcome = null;
+    game.lastDiagnosis = null;
+    game.playerPawnsLost = parsed.playerPawnsLost;
+    game.playerCaptures = parsed.playerCaptures;
+    game.baoCaptures = baoCaptures;
+    game.playerChecksGiven = playerChecksGiven;
+    game.playerCastled = playerCastled;
+    game.playerPromotions = playerPromotions;
+    game.moveTimes = cleanMoveTimes;
+    game.lastTurnTimestamp = Date.now();
+    game.introShown = true;
+    return true;
+  }
+
   /* 7. FEEDBACK -> STITCH LOOP PIPELINE */
   function buildGitHubIssueUrl(entry) {
     if (!isValidRepo(CONFIG.githubRepo)) return null;
@@ -1298,6 +1553,7 @@
       renderBoard();
       renderTelemetry();
       saveTelemetry();
+      saveMatchState();
       scheduleBaoTurn();
     } else {
       if (oppInCheck) {
@@ -1318,6 +1574,7 @@
       renderBoard();
       renderTelemetry();
       saveTelemetry();
+      saveMatchState();
       armStallTimer();
     }
   }
@@ -1516,6 +1773,7 @@
 
     renderTelemetry();
     saveTelemetry();
+    clearMatchState();
     openRoastModal(outcome);
   }
 
@@ -1524,6 +1782,7 @@
     clearStallTimer();
     clearPendingSpeech();
     if (game.botTimer) window.clearTimeout(game.botTimer);
+    clearMatchState();
     game.board = initialBoard();
     game.turn = "w";
     game.castling = { wK: true, wQ: true, bK: true, bQ: true };
@@ -1942,13 +2201,30 @@
   /* 12. BOOT */
   loadTelemetry();
   wireEvents();
-  const initialOpening = pickOpeningSpeech();
-  setBaoSpeech(initialOpening.text, initialOpening.mood, {
-    priority: SPEECH_PRIORITY.LIFECYCLE,
-    source: "system"
-  });
-  renderMoveLog();
-  renderBoard();
-  renderTelemetry();
-  armStallTimer();
+  const restoredMatch = loadMatchState();
+  if (restoredMatch) {
+    setBaoSpeech("Welcome back. I kept the board warm—still no Undo button.", "deadpan", {
+      priority: SPEECH_PRIORITY.LIFECYCLE,
+      source: "system"
+    });
+    renderMoveLog();
+    renderBoard();
+    renderTelemetry();
+    showToast("Resumed your active match (Turn " + Math.max(1, game.moveLog.length) + ").");
+    if (game.turn === "b") {
+      scheduleBaoTurn();
+    } else {
+      armStallTimer();
+    }
+  } else {
+    const initialOpening = pickOpeningSpeech();
+    setBaoSpeech(initialOpening.text, initialOpening.mood, {
+      priority: SPEECH_PRIORITY.LIFECYCLE,
+      source: "system"
+    });
+    renderMoveLog();
+    renderBoard();
+    renderTelemetry();
+    armStallTimer();
+  }
 })();

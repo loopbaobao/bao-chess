@@ -1,5 +1,5 @@
 /* ============================================================================
- * BAO CHESS v0.3 — Playable Chess + Bao-Bot + Petty Telemetry + Stitch Loop Pipe
+ * BAO CHESS v0.4 — Playable Chess + Bao-Bot + Petty Telemetry + Stitch Loop Pipe
  * Designed in Stitch Design. Zero external dependencies. Strict CSP-compliant.
  * ============================================================================ */
 
@@ -8,7 +8,7 @@
 
   /* 1. CONFIGURATION — Replace YOUR_USERNAME with your GitHub username! */
   const CONFIG = {
-    version: "v0.3",
+    version: "v0.4",
     githubRepo: "loopbaobao/bao-chess",
     storageKey: "bao_chess_telemetry_v1",
     maxNoteLength: 500,
@@ -17,6 +17,12 @@
 
   /* 2. CHANGELOG (Stitch Loop appends a summary here & in CHANGELOG.md on every PR!) */
   const CHANGELOG = [
+    {
+      version: "v0.4",
+      date: "Upgrade 3",
+      signal: "Day 1 sound/drag backlog & tactile board audit",
+      summary: "Switched to 64 persistent board square nodes with landing, capture, and check animations, separated last-move and selection highlights, added synthesized Web Audio cues with a persistent mute toggle, enabled pointer drag-and-drop with promotion support, and added sorted captured-piece trays."
+    },
     {
       version: "v0.3",
       date: "Upgrade 2",
@@ -729,6 +735,8 @@
     playerPawnsLost: 0,
     playerCaptures: 0,
     baoCaptures: 0,
+    capturedByWhite: [],
+    capturedByBlack: [],
     playerChecksGiven: 0,
     playerCastled: false,
     playerPromotions: 0,
@@ -760,6 +768,7 @@
     winStreak: 0,
     lossStreak: 0,
     recentTitles: [], // up to 3 most recent diagnosis titles, newest first
+    soundMuted: false,
     feedbackQueue: [] // { id, pulse, note, outcome, moves, rageQuits, avgThinkSec, viewport, timestampIso }
   };
 
@@ -827,6 +836,7 @@
         winStreak: telemetry.winStreak,
         lossStreak: telemetry.lossStreak,
         recentTitles: telemetry.recentTitles.slice(0, 3),
+        soundMuted: Boolean(telemetry.soundMuted),
         feedbackQueue: telemetry.feedbackQueue.slice(0, CONFIG.maxStoredFeedback)
       }));
     } catch (_e) {}
@@ -850,6 +860,9 @@
           .filter(function (t) { return typeof t === "string" && t.trim().length > 0; })
           .map(function (t) { return t.trim().slice(0, 60); })
           .slice(0, 3);
+      }
+      if (typeof parsed.soundMuted === "boolean") {
+        telemetry.soundMuted = parsed.soundMuted;
       }
       if (Array.isArray(parsed.feedbackQueue)) {
         parsed.feedbackQueue.slice(0, CONFIG.maxStoredFeedback).forEach(function (f) {
@@ -922,7 +935,86 @@
     return lines.join("\n");
   }
 
-  /* 8. UI RENDERING (Safe DOM only) */
+  /* 8. AUDIO CUES (Zero-dependency Web Audio synthesis) */
+  let audioCtx = null;
+
+  function ensureAudioContext() {
+    if (telemetry.soundMuted) return null;
+    try {
+      if (!audioCtx) {
+        const AudioCtor = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtor) return null;
+        audioCtx = new AudioCtor();
+      }
+      if (audioCtx.state === "suspended" && typeof audioCtx.resume === "function") {
+        const p = audioCtx.resume();
+        if (p && typeof p.catch === "function") p.catch(function () {});
+      }
+      return audioCtx;
+    } catch (_e) {
+      return null;
+    }
+  }
+
+  function scheduleTone(ctx, startAt, opts) {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = opts.type || "triangle";
+    osc.frequency.setValueAtTime(opts.freqStart, startAt);
+    if (opts.freqEnd && opts.freqEnd !== opts.freqStart) {
+      osc.frequency.exponentialRampToValueAtTime(Math.max(20, opts.freqEnd), startAt + opts.duration);
+    }
+    gain.gain.setValueAtTime(0.0001, startAt);
+    gain.gain.linearRampToValueAtTime(opts.volume || 0.12, startAt + 0.008);
+    gain.gain.exponentialRampToValueAtTime(0.0001, startAt + opts.duration);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(startAt);
+    osc.stop(startAt + opts.duration + 0.015);
+  }
+
+  function playSound(kind) {
+    if (telemetry.soundMuted) return;
+    const ctx = ensureAudioContext();
+    if (!ctx) return;
+    try {
+      const now = ctx.currentTime;
+      if (kind === "move") {
+        scheduleTone(ctx, now, { type: "triangle", freqStart: 250, freqEnd: 135, duration: 0.065, volume: 0.11 });
+      } else if (kind === "capture") {
+        scheduleTone(ctx, now, { type: "triangle", freqStart: 210, freqEnd: 88, duration: 0.085, volume: 0.15 });
+        scheduleTone(ctx, now + 0.02, { type: "sine", freqStart: 420, freqEnd: 240, duration: 0.055, volume: 0.08 });
+      } else if (kind === "check") {
+        scheduleTone(ctx, now, { type: "sine", freqStart: 640, freqEnd: 660, duration: 0.07, volume: 0.11 });
+        scheduleTone(ctx, now + 0.075, { type: "sine", freqStart: 860, freqEnd: 880, duration: 0.095, volume: 0.12 });
+      } else if (kind === "win") {
+        scheduleTone(ctx, now, { type: "triangle", freqStart: 523.25, freqEnd: 523.25, duration: 0.09, volume: 0.11 });
+        scheduleTone(ctx, now + 0.09, { type: "triangle", freqStart: 659.25, freqEnd: 659.25, duration: 0.09, volume: 0.11 });
+        scheduleTone(ctx, now + 0.18, { type: "triangle", freqStart: 783.99, freqEnd: 783.99, duration: 0.16, volume: 0.13 });
+      } else if (kind === "loss" || kind === "ragequit") {
+        scheduleTone(ctx, now, { type: "triangle", freqStart: 392, freqEnd: 370, duration: 0.1, volume: 0.1 });
+        scheduleTone(ctx, now + 0.1, { type: "triangle", freqStart: 329.63, freqEnd: 311, duration: 0.1, volume: 0.1 });
+        scheduleTone(ctx, now + 0.2, { type: "triangle", freqStart: 261.63, freqEnd: 246, duration: 0.16, volume: 0.11 });
+      } else if (kind === "draw") {
+        scheduleTone(ctx, now, { type: "sine", freqStart: 440, freqEnd: 440, duration: 0.09, volume: 0.09 });
+        scheduleTone(ctx, now + 0.1, { type: "sine", freqStart: 392, freqEnd: 392, duration: 0.14, volume: 0.09 });
+      }
+    } catch (_e) {}
+  }
+
+  function renderSoundToggle() {
+    const btn = document.getElementById("btn-sound-toggle");
+    if (!btn) return;
+    const enabled = !telemetry.soundMuted;
+    btn.setAttribute("aria-pressed", enabled ? "true" : "false");
+    btn.setAttribute("aria-label", enabled ? "Sound effects on" : "Sound effects muted");
+    const iconEl = document.getElementById("sound-toggle-icon");
+    const labelEl = document.getElementById("sound-toggle-label");
+    if (iconEl) iconEl.textContent = enabled ? "🔊" : "🔇";
+    if (labelEl) labelEl.textContent = enabled ? "Sound" : "Muted";
+  }
+
+  /* 9. UI RENDERING (Safe DOM only) */
   let toastTimeout = null;
   function showToast(msg) {
     const el = document.getElementById("toast");
@@ -1001,12 +1093,44 @@
     document.getElementById("feedback-badge").textContent = String(telemetry.feedbackQueue.length);
   }
 
+  const CAPTURE_SORT_ORDER = { q: 5, r: 4, b: 3, n: 2, p: 1, k: 0 };
+
+  function sortCapturedPieces(pieces) {
+    return pieces.slice().sort(function (a, b) {
+      const valDiff = (PIECE_VAL[b[1]] || 0) - (PIECE_VAL[a[1]] || 0);
+      if (valDiff !== 0) return valDiff;
+      return (CAPTURE_SORT_ORDER[b[1]] || 0) - (CAPTURE_SORT_ORDER[a[1]] || 0);
+    });
+  }
+
+  function renderCaptureTray(trayEl, pieces) {
+    if (!trayEl) return;
+    trayEl.replaceChildren();
+    const sorted = sortCapturedPieces(pieces);
+    sorted.forEach(function (code) {
+      const slot = document.createElement("span");
+      slot.className = "capture-piece";
+      slot.setAttribute("data-piece", code);
+      slot.setAttribute("aria-hidden", "true");
+      const svg = buildPieceSvg(code);
+      svg.setAttribute("aria-hidden", "true");
+      slot.appendChild(svg);
+      trayEl.appendChild(slot);
+    });
+  }
+
+  function renderCaptureTrays() {
+    renderCaptureTray(document.getElementById("captured-by-player"), game.capturedByWhite);
+    renderCaptureTray(document.getElementById("captured-by-bao"), game.capturedByBlack);
+  }
+
   function renderMoveLog() {
     const body = document.getElementById("move-log-body");
     body.replaceChildren();
     document.getElementById("turn-counter").textContent = "Turn " + Math.max(1, game.moveLog.length);
     const mat = materialScore(game.board);
     document.getElementById("material-pill").textContent = (mat > 0 ? "+" : "") + mat.toFixed(1);
+    renderCaptureTrays();
 
     if (!game.moveLog.length) {
       const p = document.createElement("p");
@@ -1054,9 +1178,93 @@
     body.scrollTop = body.scrollHeight;
   }
 
-  function renderBoard() {
+  const boardCells = [];
+  let dragState = null;
+  let suppressClickUntil = 0;
+
+  function initBoardDom() {
     const boardEl = document.getElementById("chessboard");
     boardEl.replaceChildren();
+    boardCells.length = 0;
+
+    for (let r = 0; r < 8; r++) {
+      const rowCells = [];
+      for (let c = 0; c < 8; c++) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        const isLight = (r + c) % 2 === 0;
+        btn.className = "sq " + (isLight ? "sq-light" : "sq-dark");
+        btn.setAttribute("data-r", String(r));
+        btn.setAttribute("data-c", String(c));
+        btn.setAttribute("aria-label", sqName(r, c) + " empty");
+
+        if (c === 0) {
+          const rankSpan = document.createElement("span");
+          rankSpan.className = "sq-coord-rank";
+          rankSpan.textContent = String(8 - r);
+          btn.appendChild(rankSpan);
+        }
+        if (r === 7) {
+          const fileSpan = document.createElement("span");
+          fileSpan.className = "sq-coord-file";
+          fileSpan.textContent = FILES[c];
+          btn.appendChild(fileSpan);
+        }
+
+        boardEl.appendChild(btn);
+        rowCells.push({
+          btn: btn,
+          pieceEl: null,
+          pieceCode: "",
+          indicatorEl: null,
+          promoCueEl: null
+        });
+      }
+      boardCells.push(rowCells);
+    }
+  }
+
+  function clearBoardAnimations() {
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        const cell = boardCells[r] && boardCells[r][c];
+        if (!cell) continue;
+        cell.btn.classList.remove("sq-anim-land", "sq-anim-capture", "sq-anim-check");
+      }
+    }
+  }
+
+  function triggerBoardAnimations(move, oppInCheck, oppColor) {
+    if (!boardCells.length) return;
+    clearBoardAnimations();
+
+    const destCell = boardCells[move.tr] && boardCells[move.tr][move.tc];
+    if (destCell) {
+      void destCell.btn.offsetWidth;
+      destCell.btn.classList.add(move.capture ? "sq-anim-capture" : "sq-anim-land");
+    }
+
+    if (move.castle === "K" || move.castle === "Q") {
+      const rookCol = move.castle === "K" ? 5 : 3;
+      const rookCell = boardCells[move.fr] && boardCells[move.fr][rookCol];
+      if (rookCell) {
+        void rookCell.btn.offsetWidth;
+        rookCell.btn.classList.add("sq-anim-land");
+      }
+    }
+
+    if (oppInCheck) {
+      const kingPos = findKing(game.board, oppColor);
+      const kingCell = kingPos && boardCells[kingPos.r] && boardCells[kingPos.r][kingPos.c];
+      if (kingCell) {
+        void kingCell.btn.offsetWidth;
+        kingCell.btn.classList.add("sq-anim-check");
+      }
+    }
+  }
+
+  function renderBoard() {
+    if (!boardCells.length) initBoardDom();
 
     const whiteInCheck = inCheck(game.board, "w");
     const blackInCheck = inCheck(game.board, "b");
@@ -1067,8 +1275,8 @@
 
     for (let r = 0; r < 8; r++) {
       for (let c = 0; c < 8; c++) {
-        const btn = document.createElement("button");
-        btn.type = "button";
+        const cell = boardCells[r][c];
+        const btn = cell.btn;
         const isLight = (r + c) % 2 === 0;
         const classes = ["sq", isLight ? "sq-light" : "sq-dark"];
 
@@ -1087,31 +1295,41 @@
         if (legalMove && legalMove.promo) {
           classes.push("sq-promo");
         }
+        if (dragState && dragState.active && dragState.fr === r && dragState.fc === c) {
+          classes.push("sq-dragging");
+        }
+        if (dragState && dragState.active && dragState.hoverSq && dragState.hoverSq.r === r && dragState.hoverSq.c === c) {
+          classes.push("sq-drop-target");
+        }
 
         btn.className = classes.join(" ");
-        btn.setAttribute("data-r", String(r));
-        btn.setAttribute("data-c", String(c));
+
         let ariaLabel = sqName(r, c) + (piece ? " " + piece : " empty");
         if (legalMove && legalMove.promo) {
           ariaLabel += piece ? ", capture and promote pawn" : ", promote pawn";
         }
         btn.setAttribute("aria-label", ariaLabel);
 
-        if (c === 0) {
-          const rankSpan = document.createElement("span");
-          rankSpan.className = "sq-coord-rank";
-          rankSpan.textContent = String(8 - r);
-          btn.appendChild(rankSpan);
-        }
-        if (r === 7) {
-          const fileSpan = document.createElement("span");
-          fileSpan.className = "sq-coord-file";
-          fileSpan.textContent = FILES[c];
-          btn.appendChild(fileSpan);
+        if (cell.pieceCode !== piece) {
+          if (cell.pieceEl) {
+            cell.pieceEl.remove();
+            cell.pieceEl = null;
+          }
+          if (piece) {
+            const svg = buildPieceSvg(piece);
+            cell.pieceEl = svg;
+            btn.appendChild(svg);
+          }
+          cell.pieceCode = piece;
         }
 
-        if (piece) {
-          btn.appendChild(buildPieceSvg(piece));
+        if (cell.indicatorEl) {
+          cell.indicatorEl.remove();
+          cell.indicatorEl = null;
+        }
+        if (cell.promoCueEl) {
+          cell.promoCueEl.remove();
+          cell.promoCueEl = null;
         }
 
         if (legalMove) {
@@ -1120,18 +1338,19 @@
           if (legalMove.promo) {
             indicator.className = isCaptureTarget ? "legal-ring-promo" : "legal-dot-promo";
             btn.appendChild(indicator);
+            cell.indicatorEl = indicator;
             const cue = document.createElement("span");
             cue.className = "promo-cue";
             cue.setAttribute("aria-hidden", "true");
             cue.textContent = "↑";
             btn.appendChild(cue);
+            cell.promoCueEl = cue;
           } else {
             indicator.className = isCaptureTarget ? "legal-ring" : "legal-dot";
             btn.appendChild(indicator);
+            cell.indicatorEl = indicator;
           }
         }
-
-        boardEl.appendChild(btn);
       }
     }
 
@@ -1210,13 +1429,19 @@
     if (color === "w") {
       const thinkSec = Math.max(0.2, (Date.now() - game.lastTurnTimestamp) / 1000);
       game.moveTimes.push(thinkSec);
-      if (move.capture) game.playerCaptures += 1;
+      if (move.capture) {
+        game.playerCaptures += 1;
+        game.capturedByWhite.push(move.capture);
+      }
       if (move.castle) game.playerCastled = true;
       if (move.promo) game.playerPromotions += 1;
       if (oppInCheck) game.playerChecksGiven += 1;
       game.moveLog.push({ num: game.moveLog.length + 1, white: san, black: "" });
     } else {
-      if (move.capture) game.baoCaptures += 1;
+      if (move.capture) {
+        game.baoCaptures += 1;
+        game.capturedByBlack.push(move.capture);
+      }
       if (move.capture && move.capture[1] === "p") game.playerPawnsLost += 1;
       if (game.moveLog.length) game.moveLog[game.moveLog.length - 1].black = san;
     }
@@ -1232,6 +1457,7 @@
       }
       renderMoveLog();
       renderBoard();
+      triggerBoardAnimations(move, oppInCheck, opp);
       return;
     }
 
@@ -1241,7 +1467,16 @@
       endMatch("draw");
       renderMoveLog();
       renderBoard();
+      triggerBoardAnimations(move, oppInCheck, opp);
       return;
+    }
+
+    if (oppInCheck) {
+      playSound("check");
+    } else if (move.capture) {
+      playSound("capture");
+    } else {
+      playSound("move");
     }
 
     // Pick deadpan Bao reaction with speech pacing arbitrator
@@ -1296,6 +1531,7 @@
       clearStallTimer();
       renderMoveLog();
       renderBoard();
+      triggerBoardAnimations(move, oppInCheck, opp);
       renderTelemetry();
       saveTelemetry();
       scheduleBaoTurn();
@@ -1316,6 +1552,7 @@
       game.lastTurnTimestamp = Date.now();
       renderMoveLog();
       renderBoard();
+      triggerBoardAnimations(move, oppInCheck, opp);
       renderTelemetry();
       saveTelemetry();
       armStallTimer();
@@ -1465,12 +1702,14 @@
   }
 
   function endMatch(outcome) {
+    cancelActiveDrag();
     closePromotionPicker(false);
     game.over = true;
     game.outcome = outcome;
     clearStallTimer();
     clearPendingSpeech();
     if (game.botTimer) window.clearTimeout(game.botTimer);
+    playSound(outcome);
 
     game.lastDiagnosis = diagnosePlaystyle(outcome);
     recordMatchDiagnosis(game.lastDiagnosis);
@@ -1520,6 +1759,7 @@
   }
 
   function startNewGame() {
+    cancelActiveDrag();
     closePromotionPicker(false);
     clearStallTimer();
     clearPendingSpeech();
@@ -1538,6 +1778,8 @@
     game.playerPawnsLost = 0;
     game.playerCaptures = 0;
     game.baoCaptures = 0;
+    game.capturedByWhite = [];
+    game.capturedByBlack = [];
     game.playerChecksGiven = 0;
     game.playerCastled = false;
     game.playerPromotions = 0;
@@ -1605,6 +1847,7 @@
   }
 
   function openPromotionPicker(moves, triggerEl) {
+    cancelActiveDrag();
     game.pendingPromotion = moves;
     game.promoReturnFocus = triggerEl || document.activeElement;
     clearStallTimer();
@@ -1828,8 +2071,185 @@
     }
   }
 
-  /* 11. EVENT WIRING */
+  /* 11. EVENT WIRING & POINTER DRAG-AND-DROP */
+  const DRAG_THRESHOLD_PX = 6;
+
+  function updateDragGhostPosition(ghostEl, clientX, clientY, size) {
+    if (!ghostEl) return;
+    const x = Math.round(clientX - size / 2);
+    const y = Math.round(clientY - size / 2);
+    ghostEl.style.transform = "translate3d(" + x + "px, " + y + "px, 0)";
+  }
+
+  function clearDropTargetHighlight() {
+    if (!dragState || !dragState.hoverSq) return;
+    const prev = boardCells[dragState.hoverSq.r] && boardCells[dragState.hoverSq.r][dragState.hoverSq.c];
+    if (prev) prev.btn.classList.remove("sq-drop-target");
+    dragState.hoverSq = null;
+  }
+
+  function getSquareFromPoint(clientX, clientY) {
+    const hit = document.elementFromPoint(clientX, clientY);
+    if (!hit || typeof hit.closest !== "function") return null;
+    const sq = hit.closest(".sq");
+    if (!sq) return null;
+    const r = Number(sq.getAttribute("data-r"));
+    const c = Number(sq.getAttribute("data-c"));
+    if (!Number.isInteger(r) || !Number.isInteger(c)) return null;
+    return { r: r, c: c, el: sq };
+  }
+
+  function updateDropTarget(clientX, clientY) {
+    if (!dragState || !dragState.active) return;
+    const target = getSquareFromPoint(clientX, clientY);
+    const isLegal = target && game.legalFromSelected.some(function (m) {
+      return m.tr === target.r && m.tc === target.c;
+    });
+    if (!isLegal) {
+      clearDropTargetHighlight();
+      return;
+    }
+    if (dragState.hoverSq && dragState.hoverSq.r === target.r && dragState.hoverSq.c === target.c) {
+      return;
+    }
+    clearDropTargetHighlight();
+    dragState.hoverSq = { r: target.r, c: target.c };
+    const cell = boardCells[target.r] && boardCells[target.r][target.c];
+    if (cell) cell.btn.classList.add("sq-drop-target");
+  }
+
+  function cancelActiveDrag() {
+    if (!dragState) return;
+    const prev = dragState;
+    clearDropTargetHighlight();
+    if (prev.ghostEl) {
+      prev.ghostEl.remove();
+    }
+    const srcCell = boardCells[prev.fr] && boardCells[prev.fr][prev.fc];
+    if (srcCell) srcCell.btn.classList.remove("sq-dragging");
+    const boardEl = document.getElementById("chessboard");
+    if (boardEl && typeof boardEl.releasePointerCapture === "function") {
+      try {
+        if (boardEl.hasPointerCapture && boardEl.hasPointerCapture(prev.pointerId)) {
+          boardEl.releasePointerCapture(prev.pointerId);
+        }
+      } catch (_e) {}
+    }
+    dragState = null;
+  }
+
+  function handleBoardPointerDown(e) {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    if (game.over || game.turn !== "w" || game.pendingPromotion) return;
+    const sq = e.target.closest(".sq");
+    if (!sq) return;
+    const r = Number(sq.getAttribute("data-r"));
+    const c = Number(sq.getAttribute("data-c"));
+    const piece = game.board[r] && game.board[r][c];
+    if (!piece || piece[0] !== "w") return;
+
+    cancelActiveDrag();
+    dragState = {
+      pointerId: e.pointerId,
+      fr: r,
+      fc: c,
+      piece: piece,
+      startX: e.clientX,
+      startY: e.clientY,
+      active: false,
+      ghostEl: null,
+      ghostSize: 56,
+      hoverSq: null,
+      sourceSqEl: sq
+    };
+  }
+
+  function handleBoardPointerMove(e) {
+    if (!dragState || e.pointerId !== dragState.pointerId) return;
+    if (game.over || game.turn !== "w" || game.pendingPromotion) {
+      cancelActiveDrag();
+      return;
+    }
+
+    if (!dragState.active) {
+      const dist = Math.hypot(e.clientX - dragState.startX, e.clientY - dragState.startY);
+      if (dist < DRAG_THRESHOLD_PX) return;
+
+      dragState.active = true;
+      const allWhite = generateLegalMoves(game.board, "w", game.castling, game.epTarget);
+      game.selected = { r: dragState.fr, c: dragState.fc };
+      game.legalFromSelected = allWhite.filter(function (m) {
+        return m.fr === dragState.fr && m.fc === dragState.fc;
+      });
+      renderBoard();
+
+      const boardEl = document.getElementById("chessboard");
+      if (boardEl && typeof boardEl.setPointerCapture === "function") {
+        try {
+          boardEl.setPointerCapture(e.pointerId);
+        } catch (_e) {}
+      }
+
+      const rect = dragState.sourceSqEl.getBoundingClientRect();
+      const size = Math.max(32, Math.round(rect.width || 56));
+      dragState.ghostSize = size;
+
+      const ghost = document.createElement("div");
+      ghost.className = "drag-ghost";
+      ghost.setAttribute("aria-hidden", "true");
+      ghost.style.width = size + "px";
+      ghost.style.height = size + "px";
+      const svg = buildPieceSvg(dragState.piece);
+      svg.setAttribute("aria-hidden", "true");
+      ghost.appendChild(svg);
+      document.body.appendChild(ghost);
+      dragState.ghostEl = ghost;
+    }
+
+    updateDragGhostPosition(dragState.ghostEl, e.clientX, e.clientY, dragState.ghostSize);
+    updateDropTarget(e.clientX, e.clientY);
+  }
+
+  function handleBoardPointerUp(e) {
+    if (!dragState || e.pointerId !== dragState.pointerId) return;
+    if (!dragState.active) {
+      dragState = null;
+      return;
+    }
+
+    suppressClickUntil = Date.now() + 250;
+    const target = getSquareFromPoint(e.clientX, e.clientY);
+    cancelActiveDrag();
+
+    if (target && !game.over && game.turn === "w" && !game.pendingPromotion) {
+      const matching = game.legalFromSelected.filter(function (m) {
+        return m.tr === target.r && m.tc === target.c;
+      });
+      if (matching.length > 0) {
+        if (matching.some(function (m) { return Boolean(m.promo); })) {
+          openPromotionPicker(matching, target.el);
+        } else {
+          executeMove(matching[0], "w");
+        }
+        return;
+      }
+    }
+
+    renderBoard();
+  }
+
+  function handleBoardPointerCancel(e) {
+    if (!dragState) return;
+    if (e && typeof e.pointerId === "number" && e.pointerId !== dragState.pointerId) return;
+    cancelActiveDrag();
+    renderBoard();
+  }
+
   function handleSquareClick(e) {
+    if (Date.now() < suppressClickUntil) {
+      suppressClickUntil = 0;
+      return;
+    }
     const sq = e.target.closest(".sq");
     if (!sq || game.over || game.turn !== "w" || game.pendingPromotion) return;
     const r = Number(sq.getAttribute("data-r"));
@@ -1861,7 +2281,40 @@
   }
 
   function wireEvents() {
-    document.getElementById("chessboard").addEventListener("click", handleSquareClick);
+    const boardEl = document.getElementById("chessboard");
+    boardEl.addEventListener("click", handleSquareClick);
+    boardEl.addEventListener("pointerdown", handleBoardPointerDown);
+    boardEl.addEventListener("pointermove", handleBoardPointerMove);
+    boardEl.addEventListener("pointerup", handleBoardPointerUp);
+    boardEl.addEventListener("pointercancel", handleBoardPointerCancel);
+    boardEl.addEventListener("animationend", function (e) {
+      const sq = e.target && typeof e.target.closest === "function" ? e.target.closest(".sq") : null;
+      if (sq) {
+        sq.classList.remove("sq-anim-land", "sq-anim-capture", "sq-anim-check");
+      }
+    });
+    window.addEventListener("pointermove", function (e) {
+      if (dragState && !boardEl.contains(e.target)) handleBoardPointerMove(e);
+    });
+    window.addEventListener("pointerup", function (e) {
+      if (dragState && !boardEl.contains(e.target)) handleBoardPointerUp(e);
+    });
+    window.addEventListener("pointercancel", function (e) {
+      if (dragState) handleBoardPointerCancel(e);
+    });
+
+    const soundBtn = document.getElementById("btn-sound-toggle");
+    if (soundBtn) {
+      soundBtn.addEventListener("click", function () {
+        telemetry.soundMuted = !telemetry.soundMuted;
+        renderSoundToggle();
+        saveTelemetry();
+        if (!telemetry.soundMuted) {
+          playSound("move");
+        }
+      });
+    }
+
     document.getElementById("btn-new-game").addEventListener("click", startNewGame);
     document.getElementById("btn-rage-quit").addEventListener("click", function () {
       if (game.moveLog.length === 0) {
@@ -1941,6 +2394,8 @@
 
   /* 12. BOOT */
   loadTelemetry();
+  initBoardDom();
+  renderSoundToggle();
   wireEvents();
   const initialOpening = pickOpeningSpeech();
   setBaoSpeech(initialOpening.text, initialOpening.mood, {

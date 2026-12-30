@@ -4,7 +4,17 @@ Watch **Bao the Overconfident Bot** evolve from a barebones `v0.1` into a genuin
 
 ---
 
-## `v0.3` — Accessible Pawn Promotion Piece Picker *(Current)*
+## `v0.4` — Rebalanced 1-Ply AI with Exchange Guard & Mate Filter *(Current)*
+- **Triggered by:** AI tactical benchmarks & player feedback showing Bao trading Queens for defended Rooks, ignoring hanging pieces, and collapsing to mate-in-1 threats.
+- **What's upgraded:**
+  - Replaced asymmetric capture/attack weights with symmetric piece-value exchange scoring and an explicit destination exchange guard.
+  - Added a post-move hanging-piece scan over remaining Black pieces to rescue undefended pieces or pieces attacked by cheaper White pieces.
+  - Added a White mate-in-1 reply filter (`-5000` penalty) so Bao blocks immediate checkmate threats like Scholar's Mate and back-rank mates.
+  - Tightened random jitter and candidate pool margin so Bao keeps variety without choosing tactical blunders—while staying a fast, zero-dependency 1-ply opponent.
+
+---
+
+## `v0.3` — Accessible Pawn Promotion Piece Picker
 - **Triggered by:** Player promotion UX gap (pawns auto-promoted to Queen without a piece choice or promotion square cue).
 - **What's upgraded:**
   - Added an accessible, CSP-safe pawn promotion picker modal letting players choose **Queen**, **Rook**, **Bishop**, or **Knight** on quiet pushes and captures, with **Cancel**, backdrop click, and **Escape** dismissal.

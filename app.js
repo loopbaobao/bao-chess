@@ -1,5 +1,5 @@
 /* ============================================================================
- * BAO CHESS v0.3 — Playable Chess + Bao-Bot + Petty Telemetry + Stitch Loop Pipe
+ * BAO CHESS v0.4 — Playable Chess + Bao-Bot + Petty Telemetry + Stitch Loop Pipe
  * Designed in Stitch Design. Zero external dependencies. Strict CSP-compliant.
  * ============================================================================ */
 
@@ -8,7 +8,7 @@
 
   /* 1. CONFIGURATION — Replace YOUR_USERNAME with your GitHub username! */
   const CONFIG = {
-    version: "v0.3",
+    version: "v0.4",
     githubRepo: "loopbaobao/bao-chess",
     storageKey: "bao_chess_telemetry_v1",
     maxNoteLength: 500,
@@ -17,6 +17,12 @@
 
   /* 2. CHANGELOG (Stitch Loop appends a summary here & in CHANGELOG.md on every PR!) */
   const CHANGELOG = [
+    {
+      version: "v0.4",
+      date: "Upgrade 3",
+      signal: "Tactical AI blunders & mate-in-1 collapses",
+      summary: "Rebalanced Bao's 1-ply heuristic with symmetric piece-value exchange scoring, a destination exchange guard, a post-move hanging-piece scan, a White mate-in-1 filter, and tighter move-selection jitter."
+    },
     {
       version: "v0.3",
       date: "Upgrade 2",
@@ -495,6 +501,62 @@
     return false;
   }
 
+  function minAttackerValue(board, tr, tc, byColor) {
+    const pawnDir = byColor === "w" ? 1 : -1;
+    for (let dc = -1; dc <= 1; dc += 2) {
+      const pr = tr + pawnDir;
+      const pc = tc + dc;
+      if (inBounds(pr, pc) && board[pr][pc] === byColor + "p") return PIECE_VAL.p;
+    }
+    const knightD = [[-2, -1], [-2, 1], [-1, -2], [-1, 2], [1, -2], [1, 2], [2, -1], [2, 1]];
+    for (let i = 0; i < knightD.length; i++) {
+      const nr = tr + knightD[i][0];
+      const nc = tc + knightD[i][1];
+      if (inBounds(nr, nc) && board[nr][nc] === byColor + "n") return PIECE_VAL.n;
+    }
+    let best = Infinity;
+    const diag = [[-1, -1], [-1, 1], [1, -1], [1, 1]];
+    for (let i = 0; i < diag.length; i++) {
+      let r = tr + diag[i][0];
+      let c = tc + diag[i][1];
+      while (inBounds(r, c)) {
+        const p = board[r][c];
+        if (p) {
+          if (p === byColor + "b") return PIECE_VAL.b;
+          if (p === byColor + "q") best = PIECE_VAL.q;
+          break;
+        }
+        r += diag[i][0];
+        c += diag[i][1];
+      }
+    }
+    const ortho = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+    for (let i = 0; i < ortho.length; i++) {
+      let r = tr + ortho[i][0];
+      let c = tc + ortho[i][1];
+      while (inBounds(r, c)) {
+        const p = board[r][c];
+        if (p) {
+          if (p === byColor + "r") return PIECE_VAL.r;
+          if (p === byColor + "q") best = PIECE_VAL.q;
+          break;
+        }
+        r += ortho[i][0];
+        c += ortho[i][1];
+      }
+    }
+    if (best < Infinity) return best;
+    for (let dr = -1; dr <= 1; dr++) {
+      for (let dc = -1; dc <= 1; dc++) {
+        if (dr === 0 && dc === 0) continue;
+        const kr = tr + dr;
+        const kc = tc + dc;
+        if (inBounds(kr, kc) && board[kr][kc] === byColor + "k") return 10;
+      }
+    }
+    return Infinity;
+  }
+
   function inCheck(board, color) {
     const k = findKing(board, color);
     if (!k) return false;
@@ -667,37 +729,88 @@
     return score;
   }
 
-  /* Bao v0.1 AI — Playable, captures free stuff, occasionally overconfident */
+  /* Bao v0.4 AI — Compact 1-ply heuristic with exchange guard, hanging-piece scan & mate filter */
   function pickBaoMove(board, castling, epTarget) {
     const legal = generateLegalMoves(board, "b", castling, epTarget);
     if (!legal.length) return null;
 
-    let bestScore = -9999;
+    const EXCHANGE_WEIGHT = 10;
+    let bestScore = -Infinity;
     const scored = legal.map(function (m) {
       const nb = applyMoveToBoard(board, m);
-      let s = (Math.random() - 0.5) * 1.4; // v0.1 playful human-like imperfection
-      if (m.capture) s += PIECE_VAL[m.capture[1]] * 4.5;
-      if (m.promo) s += PIECE_VAL[m.promo] * 3;
-      if (m.castle) s += 1.6;
-      // Mild center preference
-      const centerDist = Math.abs(m.tr - 3.5) + Math.abs(m.tc - 3.5);
-      s += (4 - centerDist) * 0.25;
-      // Check bonus
-      if (inCheck(nb, "w")) {
-        const replies = generateLegalMoves(nb, "w", castling, null);
-        s += replies.length === 0 ? 500 : 1.4;
-      }
-      // Mild self-preservation (avoid hanging big pieces onto guarded squares)
+      let s = (Math.random() - 0.5) * 0.6;
+
+      // Symmetric piece-value exchange scoring + destination exchange guard
+      if (m.capture) s += PIECE_VAL[m.capture[1]] * EXCHANGE_WEIGHT;
+      if (m.promo) s += PIECE_VAL[m.promo] * EXCHANGE_WEIGHT;
       const movedType = nb[m.tr][m.tc][1];
       if (isSquareAttacked(nb, m.tr, m.tc, "w")) {
-        s -= PIECE_VAL[movedType] * 2.2;
+        s -= PIECE_VAL[movedType] * EXCHANGE_WEIGHT;
       }
+
+      // Positional preferences
+      if (m.castle) s += 3.0;
+      const centerDist = Math.abs(m.tr - 3.5) + Math.abs(m.tc - 3.5);
+      s += (4 - centerDist) * 0.4;
+
+      // Post-move hanging-piece scan over all remaining Black pieces
+      let maxHangingLoss = 0;
+      let totalHangingLoss = 0;
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+          if (r === m.tr && c === m.tc) continue;
+          const p = nb[r][c];
+          if (!p || p[0] !== "b" || p[1] === "k") continue;
+          const minAtt = minAttackerValue(nb, r, c, "w");
+          if (minAtt === Infinity) continue;
+          const val = PIECE_VAL[p[1]];
+          const defended = isSquareAttacked(nb, r, c, "b");
+          let loss = 0;
+          if (!defended) {
+            loss = val;
+          } else if (minAtt < val) {
+            loss = val - minAtt;
+          }
+          if (loss > 0) {
+            totalHangingLoss += loss;
+            if (loss > maxHangingLoss) maxHangingLoss = loss;
+          }
+        }
+      }
+      if (maxHangingLoss > 0) {
+        s -= (maxHangingLoss + 0.25 * (totalHangingLoss - maxHangingLoss)) * EXCHANGE_WEIGHT;
+      }
+
+      // Checkmate-in-1 detection, check bonus & opponent mate-in-1 filter
+      const nextEp = m.doublePush ? { r: (m.fr + m.tr) / 2, c: m.fc } : null;
+      const whiteReplies = generateLegalMoves(nb, "w", castling, nextEp);
+      if (inCheck(nb, "w")) {
+        if (whiteReplies.length === 0) {
+          s += 10000;
+        } else {
+          s += 1.5;
+        }
+      }
+      if (whiteReplies.length > 0) {
+        for (let i = 0; i < whiteReplies.length; i++) {
+          const wm = whiteReplies[i];
+          const nb2 = applyMoveToBoard(nb, wm);
+          if (inCheck(nb2, "b")) {
+            const wmEp = wm.doublePush ? { r: (wm.fr + wm.tr) / 2, c: wm.fc } : null;
+            if (generateLegalMoves(nb2, "b", castling, wmEp).length === 0) {
+              s -= 5000;
+              break;
+            }
+          }
+        }
+      }
+
       if (s > bestScore) bestScore = s;
       return { move: m, score: s };
     });
 
-    // Pick among top moves so Bao doesn't play identically every game
-    const pool = scored.filter(function (x) { return x.score >= bestScore - 1.2; });
+    // Narrow candidate pool preserves variety without picking blunder moves
+    const pool = scored.filter(function (x) { return x.score >= bestScore - 0.4; });
     return randChoice(pool).move;
   }
 
